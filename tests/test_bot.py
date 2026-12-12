@@ -133,7 +133,7 @@ class LocalPickupTests(unittest.TestCase):
         )
         self.assertEqual(
             report["local_pickup"]["maximum_offer_for_target"],
-            round(20.5 - 2.05 - 15, 2),
+            round(21.0 - 2.10 - 15, 2),
         )
 
     def test_rejects_non_https_listing_url(self):
