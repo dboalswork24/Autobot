@@ -71,3 +71,82 @@ class AutobotTests(unittest.TestCase):
             self.assertFalse(bot.seen_deal(key,path))
 
 if __name__=="__main__": unittest.main()
+
+
+import unittest
+import local_pickup
+
+
+class LocalPickupTests(unittest.TestCase):
+    def test_multi_source_completed_sales_are_verified(self):
+        row = local_pickup.summarize_item({
+            "title": "PS3 game",
+            "sold_prices_by_source": {
+                "eBay sold": [8, 9, 10],
+                "Price guide sales": [11, 12],
+            },
+        })
+        self.assertTrue(row["verified"])
+        self.assertEqual(row["sale_count"], 5)
+        self.assertEqual(row["source_count"], 2)
+        self.assertEqual(row["median"], 10)
+
+    def test_single_source_is_not_multi_source_verified(self):
+        row = local_pickup.summarize_item({
+            "title": "PS3 game",
+            "sold_prices_by_source": {"eBay": [8, 9, 10, 11, 12, 13]},
+        })
+        self.assertFalse(row["verified"])
+        self.assertEqual(row["status"], "LIMITED SOLD DATA")
+
+    def test_missing_item_data_is_not_guessed(self):
+        report = local_pickup.evaluate_bundle(
+            "https://www.facebook.com/marketplace/item/123",
+            70,
+            [{"title": "Unknown game", "sold_prices_by_source": {}}],
+        )
+        self.assertEqual(report["conservative_verified_gross"], 0)
+        self.assertEqual(report["verified_item_count"], 0)
+        self.assertIn("INSUFFICIENT SOLD DATA", report["verdict"])
+
+    def test_local_pickup_and_ebay_channels_are_separate(self):
+        report = local_pickup.evaluate_bundle(
+            "https://www.facebook.com/marketplace/item/123",
+            10,
+            [{"title": "Game", "sold_prices_by_source": {
+                "eBay sold": [20, 21, 22], "Other sold source": [23, 24]
+            }}],
+        )
+        self.assertEqual(report["local_pickup"]["fee_rate"], 0)
+        self.assertGreater(report["ebay"]["estimated_fees"], 0)
+        self.assertGreater(report["local_pickup"]["net_before_purchase"],
+                           report["ebay"]["net_before_purchase"])
+
+    def test_safe_offer_includes_profit_target_and_risk_reserve(self):
+        report = local_pickup.evaluate_bundle(
+            "https://www.facebook.com/marketplace/item/123",
+            20,
+            [{"title": "Game", "sold_prices_by_source": {
+                "eBay sold": [20, 21, 22], "Other sold source": [23, 24]
+            }}],
+            target_profit=15, risk_buffer_rate=.10,
+        )
+        self.assertEqual(
+            report["local_pickup"]["maximum_offer_for_target"],
+            round(20.5 - 2.05 - 15, 2),
+        )
+
+    def test_rejects_non_https_listing_url(self):
+        with self.assertRaises(ValueError):
+            local_pickup.evaluate_bundle("http://example.com", 10, [{"title": "x"}])
+
+    def test_rejects_invalid_sale_prices(self):
+        row = local_pickup.summarize_item({
+            "title": "Game",
+            "sold_prices_by_source": {"eBay": [-2, "bad", float("nan")]},
+        })
+        self.assertEqual(row["sale_count"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
