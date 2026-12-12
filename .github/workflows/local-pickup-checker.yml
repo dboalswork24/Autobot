@@ -1,0 +1,59 @@
+name: Local Pickup Deal Checker
+
+on:
+  workflow_dispatch:
+    inputs:
+      listing_url:
+        description: Facebook Marketplace or local listing HTTPS URL
+        required: true
+        type: string
+      purchase_price:
+        description: Total asking price for the entire lot (USD)
+        required: true
+        type: string
+      items_json:
+        description: >-
+          JSON array of item objects. Each item needs title and
+          sold_prices_by_source, for example {"title":"Game","sold_prices_by_source":{"eBay sold":[10,12],"PriceCharting sold":[11,13,14]}}
+        required: true
+        type: string
+      target_profit:
+        description: Minimum desired profit after costs (USD)
+        required: true
+        default: "15"
+        type: string
+      minimum_sales:
+        description: Minimum completed sales per item
+        required: true
+        default: "5"
+        type: string
+      minimum_sources:
+        description: Minimum independent named sources per item
+        required: true
+        default: "2"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check-local-deal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Validate inputs and calculate channel-specific resale report
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          AUTOBOT_LISTING_URL: ${{ inputs.listing_url }}
+          AUTOBOT_PURCHASE_PRICE: ${{ inputs.purchase_price }}
+          AUTOBOT_LOCAL_ITEMS_JSON: ${{ inputs.items_json }}
+          AUTOBOT_TARGET_PROFIT: ${{ inputs.target_profit }}
+          AUTOBOT_MINIMUM_SALES: ${{ inputs.minimum_sales }}
+          AUTOBOT_MINIMUM_SOURCES: ${{ inputs.minimum_sources }}
+        run: python local_pickup.py
