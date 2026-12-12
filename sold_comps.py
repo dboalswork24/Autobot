@@ -1,6 +1,7 @@
 """SoldComps.io client and SQLite queue/cache for conservative eBay sold-price checks."""
 import hashlib
 import json
+import math
 import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -45,43 +46,79 @@ def _tokens(value):
     return set(re.findall(r"[a-z0-9]+", (value or "").casefold()))
 
 def validate_sold_comp_response(data, query, minimum_sales=5):
-    """Reject aggregate summaries unless returned examples support this product match."""
+    """Validate item-level matches and derive conservative prices from those clean records."""
     if not isinstance(data, dict) or not isinstance(data.get("stats"), dict):
         raise ValueError("Sold comps response is missing statistics")
-    stats=data["stats"]
-    if stats.get("currency") != "USD":
+    provider_stats = data["stats"]
+    if provider_stats.get("currency") != "USD":
         raise ValueError("Sold comps response was not in USD")
-    count=int(data.get("count",0) or 0)
-    items=data.get("items")
-    if not isinstance(items,list):
+    try:
+        provider_count = int(data.get("count", 0) or 0)
+    except (TypeError, ValueError):
+        raise ValueError("Sold comps response has an invalid result count")
+    items = data.get("items")
+    if not isinstance(items, list):
         raise ValueError("Sold comps response is missing item-level sales")
-    generic={"used","tested","working","condition","excellent","good","fair","oem","genuine","original",
-             "authentic","controller","controllers","calculator","calculators","bundle","lot","wireless",
-             "black","white","with","for","the","and","new","preowned","pre"}
-    query_tokens=_tokens(normalize_query(query))-generic
-    numeric={t for t in query_tokens if t.isdigit()}
-    required={t for t in query_tokens if len(t)>=2}
-    valid=[]
+
+    generic = {"used", "tested", "working", "condition", "excellent", "good", "fair", "oem", "genuine",
+               "original", "authentic", "controller", "controllers", "calculator", "calculators", "bundle",
+               "lot", "wireless", "black", "white", "with", "for", "the", "and", "new", "preowned", "pre"}
+    query_tokens = _tokens(normalize_query(query)) - generic
+    numeric = {token for token in query_tokens if token.isdigit()}
+    required = {token for token in query_tokens if len(token) >= 2}
+    valid = []
     for item in items:
-        if not isinstance(item,dict) or item.get("flags") != []: continue
-        title_tokens=_tokens(item.get("title",""))
-        if numeric and not numeric.issubset(title_tokens): continue
-        overlap=len(required & title_tokens)/max(1,len(required))
-        if required and overlap < 0.70: continue
-        condition=(item.get("condition") or "").casefold()
-        if not any(term in condition for term in ("used","pre-owned","pre owned")): continue
-        price=item.get("sold_price") or {}
-        if price.get("currency")!="USD": continue
+        if not isinstance(item, dict) or item.get("flags") != []:
+            continue
+        title_tokens = _tokens(item.get("title", ""))
+        if numeric and not numeric.issubset(title_tokens):
+            continue
+        overlap = len(required & title_tokens) / max(1, len(required))
+        if required and overlap < 0.70:
+            continue
+        condition = (item.get("condition") or "").casefold()
+        if not any(term in condition for term in ("used", "pre-owned", "pre owned")):
+            continue
+        price = item.get("sold_price") or {}
+        if price.get("currency") != "USD":
+            continue
         try:
-            if float(price.get("value",0))<=0: continue
-        except (TypeError,ValueError): continue
-        if item.get("best_offer_price_known") is False: continue
-        valid.append(item)
-    if count < minimum_sales or len(valid) < minimum_sales:
-        raise ValueError(f"Insufficient item-level matches: {len(valid)} clean examples, {count} total matching sales; need {minimum_sales}")
-    if not stats.get("p25") or not stats.get("median"):
-        raise ValueError("Sold comps response has no usable conservative price statistics")
-    return {**data,"validated_items":valid,"validated_count":len(valid)}
+            amount = float(price.get("value", 0))
+            if amount <= 0 or not math.isfinite(amount):
+                continue
+        except (TypeError, ValueError):
+            continue
+        if item.get("best_offer_price_known") is False:
+            continue
+        valid.append({**item, "_validated_price": amount})
+
+    prices = sorted(item["_validated_price"] for item in valid)
+    if len(prices) < minimum_sales:
+        raise ValueError(
+            f"Insufficient item-level matches: {len(prices)} clean examples, "
+            f"{provider_count} provider results; need {minimum_sales}"
+        )
+
+    # Nearest-rank 25th percentile, deliberately calculated from validated rows,
+    # not the provider's aggregate (which may include less relevant results).
+    p25_index = max(0, math.ceil(0.25 * len(prices)) - 1)
+    midpoint = len(prices) // 2
+    median = prices[midpoint] if len(prices) % 2 else (prices[midpoint - 1] + prices[midpoint]) / 2
+    clean_stats = {
+        "currency": "USD",
+        "p25": round(prices[p25_index], 2),
+        "median": round(median, 2),
+        "min": round(prices[0], 2),
+        "max": round(prices[-1], 2),
+    }
+    return {
+        **data,
+        "provider_stats": provider_stats,
+        "stats": clean_stats,
+        "validated_items": valid,
+        "validated_count": len(prices),
+        "provider_count": provider_count,
+    }
 
 def daily_usage(db_path):
     """Return the number of new sold-comparable API lookups used today (UTC)."""
