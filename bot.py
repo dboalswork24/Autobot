@@ -135,7 +135,7 @@ def run_ebay(cfg,db):
 def main():
     p=argparse.ArgumentParser(description="Autobot multi-source resale deal assistant")
     p.add_argument("--config",default="config.yaml"); p.add_argument("--db",default=os.getenv("DB_PATH","seen_listings.db"))
-    p.add_argument("--manual-deal",action="store_true"); p.add_argument("--source",choices=("Facebook Marketplace","Local pickup","Other"),default="Other")
+    p.add_argument("--manual-deal",action="store_true"); p.add_argument("--source",choices=("Amazon","Facebook Marketplace","Local pickup","Other"),default="Other")
     p.add_argument("--title",default=""); p.add_argument("--url",default="")
     for arg,default in (("purchase-price",0),("resale-price",0),("inbound-shipping",0),("outbound-shipping",0),("packing-cost",1),("fee-rate",.136),("fixed-fee",.40)):
         p.add_argument("--"+arg,type=float,default=default)
