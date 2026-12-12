@@ -1,0 +1,44 @@
+name: Discord Product Research
+on:
+  repository_dispatch:
+    types: [product_research]
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run automated tests
+        run: python -m unittest discover -s tests -v
+      - name: Research product and notify Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SOLDCOMPS_API_KEY: ${{ secrets.SOLDCOMPS_API_KEY }}
+          EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
+          EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
+          PRODUCT_SOURCE: ${{ github.event.client_payload.source }}
+          PRODUCT_TITLE: ${{ github.event.client_payload.title }}
+          PRODUCT_URL: ${{ github.event.client_payload.url }}
+          PRODUCT_CONDITION: ${{ github.event.client_payload.condition }}
+          PURCHASE_PRICE: ${{ github.event.client_payload.purchase_price }}
+          INBOUND_SHIPPING: ${{ github.event.client_payload.inbound_shipping }}
+          PURCHASE_TAX: ${{ github.event.client_payload.purchase_tax }}
+          OUTBOUND_SHIPPING: ${{ github.event.client_payload.outbound_shipping }}
+          PACKING_COST: ${{ github.event.client_payload.packing_cost }}
+          FEE_RATE: ${{ github.event.client_payload.fee_rate }}
+          FIXED_FEE: ${{ github.event.client_payload.fixed_fee }}
+        run: |
+          python bot.py --manual-research \
+            --source "$PRODUCT_SOURCE" --title "$PRODUCT_TITLE" --url "$PRODUCT_URL" \
+            --condition "$PRODUCT_CONDITION" --purchase-price "$PURCHASE_PRICE" \
+            --inbound-shipping "$INBOUND_SHIPPING" --purchase-tax "$PURCHASE_TAX" \
+            --outbound-shipping "$OUTBOUND_SHIPPING" --packing-cost "$PACKING_COST" \
+            --fee-rate "$FEE_RATE" --fixed-fee "$FIXED_FEE"
