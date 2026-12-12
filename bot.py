@@ -65,7 +65,7 @@ def manual_deal(args,cfg):
     if not args.title.strip(): raise ValueError("A product title is required")
     if not is_https_url(args.url): raise ValueError("Listing URL must be a valid HTTPS link")
     p=calculate_profit(args.purchase_price,args.resale_price,args.inbound_shipping,args.outbound_shipping,args.packing_cost,args.fee_rate,args.fixed_fee)
-    return {"source":args.source,"title":args.title.strip(),"url":args.url,**p,
+    return {"source":args.source,"title":args.title.strip(),"url":args.url,"price_verification":"UNVERIFIED ESTIMATE — user-entered resale price; no sold-comps check",**p,
       "verdict":"MEETS PROFIT TARGET" if p["net_profit"]>=float(cfg["min_net_profit"]) else "BELOW PROFIT TARGET"}
 
 def seen_deal(deal_id,path):
