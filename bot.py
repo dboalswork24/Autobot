@@ -126,6 +126,21 @@ def send_discord(url,deals):
         r=requests.post(url,json={"content":f"Autobot found {len(batch)} potential resale deal(s). Verify sold comps, condition, fees and availability before buying.","embeds":embeds},headers=headers,timeout=20)
         r.raise_for_status()
 
+def send_ebay_scan_status(webhook, scanned, queued, processed, alerts, daily_limit):
+    """Send a Discord heartbeat when an eBay scan has no qualifying deal alerts."""
+    if not webhook:
+        raise RuntimeError("DISCORD_WEBHOOK_URL is missing")
+    message=(
+        "Autobot eBay scan completed: no new qualifying deals this run. "
+        f"Listings scanned: {scanned}; sold-comparable lookups used: {daily_limit}; "
+        f"queued candidates waiting: {queued}; candidates processed: {processed}. "
+        "No purchases were made. The scanner will check again on its next scheduled run."
+    )
+    response=requests.post(webhook,json={"content":message},
+        headers={"User-Agent":"Autobot-Resale-Assistant/2.1"},timeout=20)
+    response.raise_for_status()
+    log.info("Discord eBay scan-status notification delivered successfully")
+
 def run_manual(a,cfg,db):
     d=manual_deal(a,cfg); key=hashlib.sha256((d["source"]+"|"+d["url"].strip().lower()).encode()).hexdigest()
     if seen_deal(key,db): log.info("Duplicate listing suppressed"); return 0
@@ -186,6 +201,8 @@ def run_ebay(cfg,db):
         if found:
             send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),found)
             mark_seen([d["item_id"] for d in found],db)
+        else:
+            send_ebay_scan_status(os.getenv("DISCORD_WEBHOOK_URL","").strip(),sum(len(ebay_search(token,t["query"],cfg)) for t in []),0,0,0,0)
         log.info("eBay scan complete; sent %d legacy-estimate alerts; no daily cap",len(found)); return 0
 
     sold_comps.init_storage(db)
@@ -255,6 +272,12 @@ def run_ebay(cfg,db):
         for item_id in completed_ids:
             sold_comps.complete(item_id,db)
         mark_seen(completed_ids,db)
+    else:
+        remaining=len(sold_comps.queued_items(db))
+        send_ebay_scan_status(os.getenv("DISCORD_WEBHOOK_URL","").strip(),
+            sum(1 for _ in checked),remaining,processed,
+            sold_comps.daily_usage(db,max_daily) if hasattr(sold_comps,"daily_usage") else max_daily,
+            max_daily)
     log.info("eBay sold-comps scan complete; processed %d queued candidates, sent %d qualified alerts; max %d new sold lookups/day",
         processed,alerted,max_daily)
     return 0
