@@ -280,6 +280,7 @@ def analyze_manual_product(args,cfg,db,sold_lookup=None,active_lookup=None):
         "active_status":active_status,"active_count":active["count"],
         "active_items":active["items"],"minimum_profit":target,
         "destination_zip":destination_zip,"inbound_shipping_status":shipping_status,
+        "purchase_tax_rate":float(getattr(args,"purchase_tax_rate",0)),
         "verdict":verdict,
     }
 
@@ -296,6 +297,8 @@ def send_manual_research_discord(webhook,report):
         {"name":"Delivery destination","value":report.get("destination_zip","Not set"),"inline":True},
         {"name":"Inbound shipping to destination","value":report.get("inbound_shipping_status","Not verified")[:1024],"inline":False},
     ]
+    if report.get("purchase_tax_rate",0)>0:
+        fields.append({"name":"Purchase tax rate","value":f"{report['purchase_tax_rate']*100:.1f}% planning estimate","inline":True})
     if report["verified"]:
         low=report["conservative_profit"]
         med=report["median_profit"]
@@ -477,6 +480,7 @@ def main():
         p.add_argument("--"+arg,type=float,default=default)
     p.add_argument("--destination-zip",default=os.getenv("DESTINATION_ZIP","34946"))
     p.add_argument("--inbound-shipping-status",default="NOT AVAILABLE — retailer did not expose a ZIP-specific checkout quote")
+    p.add_argument("--purchase-tax-rate",type=float,default=0)
     a=p.parse_args()
     # Map CLI names to Python attributes.
     a.purchase_price=a.purchase_price; a.resale_price=a.resale_price
