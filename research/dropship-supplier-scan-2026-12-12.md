@@ -4,6 +4,10 @@
 
 Public catalog research for US-targeted dropshipping, starting with CJdropshipping. This is a shortlist for manual SKU verification, not a supplier purchase recommendation. Public catalog item prices are not landed costs.
 
+## Test destination
+
+Use ZIP code **34946** as the initial shipping-calculator destination for the user's test orders. This is a ZIP-only destination; no street address is needed for the current research stage.
+
 ## Catalog leads observed
 
 Source category listing:
@@ -17,6 +21,16 @@ The public CJ catalog search pages returned these displayed item-price ranges:
 | 3.1A Fast Charging USB Cable | $0.49–$0.72 | Search listing result showed this range. Verify USB-A/USB-C ends, length, power, data and US inventory. |
 | 540-degree rotating magnetic suction charging line for Android Type-C | $1.18–$2.07 | Search listing result showed this range. Verify connector compatibility, charging/data capability, magnet/connector design and sample quality. |
 | Electronics organizer travel cable bag | $11.98 | Search listing result showed this price. Likely too high for the initial $15–$25 retail target before shipping and payment fees. |
+
+### Exact 6A cable listing
+
+https://www.cjdropshipping.com/product/6a-double-usb-type-c-cable-120w-fast-charge-p-2502070720551612200.html
+
+- SKU: CJYD228553503CX
+- Listed item price: $0.66–$0.90; the displayed 1-meter variant was $0.66 in the search snapshot.
+- Listing describes a woven Type-C cable and lists 1 m, 1.5 m, and 2 m lengths.
+- A search-result snapshot displayed a US shipping method at $5.24, with estimated delivery 5–11 days for 62% of orders. This is **not confirmed as a quote for ZIP 34946**. The live page subsequently blocked further shipping calculations and asked the visitor to sign in.
+- Inventory in the search snapshot was factory inventory, not verified US warehouse stock.
 
 Other listing snapshots:
 - https://www.cjdropshipping.com/list/wholesale-accessories-parts-l-30063684-45E2-4929-BB85-441C1DF80DDE.html?addMarkStatus=&feildType=4&fromPage=visitorService&hasCertification=&isAsc=0&pageNum=1&productType=11&verifiedWarehouse=
@@ -50,7 +64,7 @@ For a $15.99 sale with no customer shipping charge, these assumptions leave appr
 
 For each exact SKU:
 - Select ship-from United States and verify stock is actually available there.
-- Enter a US delivery ZIP (initial target: Miami, Florida) in the supplier shipping calculator.
+- Enter ZIP **34946** in the supplier shipping calculator and record the exact quote.
 - Record item cost, shipping, processing time, delivery estimate, and tracking method.
 - Ask the supplier to confirm the return/replacement process and who pays return shipping.
 - Order one sample only after landed cost and terms look viable.
