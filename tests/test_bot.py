@@ -153,5 +153,58 @@ class LocalPickupTests(unittest.TestCase):
         self.assertEqual(row["sale_count"], 0)
 
 
+    def test_manual_product_research_uses_conservative_sold_price(self):
+        from argparse import Namespace
+        args=Namespace(title="Invicta Pro Diver 36973",url="https://www.samsclub.com/item",
+            source="Sam's Club",condition="new",purchase_price=98,inbound_shipping=0,
+            purchase_tax=6.86,outbound_shipping=7,packing_cost=1,fee_rate=.136,fixed_fee=.40)
+        comps={"validated_count":8,"provider_count":20,"window_days":90,
+               "stats":{"p25":50,"median":60}}
+        def sold_lookup(*args,**kwargs): return comps
+        def active_lookup(*args,**kwargs):
+            return {"count":2,"items":[{"title":"Same watch","price":99.99,"shipping":0,
+                                         "url":"https://www.ebay.com/itm/1"}]}
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ,{"SOLDCOMPS_API_KEY":"test-key","EBAY_CLIENT_ID":"id","EBAY_CLIENT_SECRET":"secret"}), patch("bot.ebay_token",return_value="fake"):
+            report=bot.analyze_manual_product(args,{"min_net_profit":15,"sold_comps":{"minimum_sales":5}},os.path.join(td,"db.sqlite"),
+                sold_lookup=sold_lookup,active_lookup=active_lookup)
+        self.assertTrue(report["verified"])
+        self.assertEqual(report["sold_p25"],50)
+        self.assertEqual(report["active_count"],2)
+        self.assertEqual(report["verdict"],"PASS — conservative sold-price estimate is below target")
+        self.assertLess(report["conservative_profit"]["net_profit"],0)
+
+    def test_manual_product_research_refuses_to_invent_resale_value(self):
+        from argparse import Namespace
+        args=Namespace(title="Unknown product model",url="https://www.walmart.com/item",
+            source="Walmart",condition="new",purchase_price=20,inbound_shipping=0,
+            purchase_tax=0,outbound_shipping=7,packing_cost=1,fee_rate=.136,fixed_fee=.40)
+        comps={"validated_count":2,"provider_count":2,"window_days":90,
+               "stats":{"p25":30,"median":35}}
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ,{"SOLDCOMPS_API_KEY":"test-key"}):
+            report=bot.analyze_manual_product(args,{"min_net_profit":15,"sold_comps":{"minimum_sales":5}},os.path.join(td,"db.sqlite"),
+                sold_lookup=lambda *a,**k:comps,active_lookup=lambda *a,**k:{"count":0,"items":[]})
+        self.assertFalse(report["verified"])
+        self.assertIsNone(report["conservative_profit"])
+        self.assertIn("NEEDS RESEARCH",report["verdict"])
+
+    def test_manual_research_discord_report_includes_purchase_and_resale_costs(self):
+        from types import SimpleNamespace
+        report={"title":"Test product","url":"https://example.com/product","source":"Other",
+                "purchase_price":20,"condition":"new","verdict":"BUY CANDIDATE",
+                "sold_status":"Retrieved eBay completed-sale records from SoldComps.io",
+                "sold_comp_count":8,"sold_p25":40,"sold_median":45,"verified":True,
+                "conservative_profit":{"net_profit":8,"marketplace_fee":5.84,
+                    "purchase_tax":1.4,"inbound_shipping":2,"outbound_shipping":7,"packing_cost":1},
+                "median_profit":{"net_profit":12},"active_status":"Current eBay asking prices",
+                "active_count":2,"active_items":[],"minimum_profit":15}
+        response=SimpleNamespace(raise_for_status=lambda:None)
+        with patch("bot.requests.post",return_value=response) as post:
+            bot.send_manual_research_discord("https://discord.example/webhook",report)
+        fields=post.call_args.kwargs["json"]["embeds"][0]["fields"]
+        names={field["name"] for field in fields}
+        self.assertIn("Purchase tax",names)
+        self.assertIn("Inbound shipping",names)
+        self.assertIn("Estimated selling fee",names)
+
 if __name__ == "__main__":
     unittest.main()

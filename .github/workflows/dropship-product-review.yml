@@ -1,0 +1,163 @@
+name: Dropship Product Review
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: Product name
+        required: true
+        type: string
+      supplier:
+        description: Supplier name
+        required: true
+        default: CJdropshipping
+        type: string
+      supplier_url:
+        description: HTTPS supplier product URL
+        required: true
+        type: string
+      product_type:
+        description: cable, passive accessory, wall charger, car charger, power bank
+        required: true
+        default: cable
+        type: string
+      product_cost:
+        description: Supplier item cost in USD
+        required: true
+        type: string
+      supplier_shipping:
+        description: Supplier shipping to customer in USD
+        required: true
+        type: string
+      selling_price:
+        description: Planned customer selling price in USD
+        required: true
+        type: string
+      customer_shipping:
+        description: Shipping charged to customer in USD
+        required: false
+        default: "0"
+        type: string
+      warehouse:
+        description: Actual ship-from warehouse (US or other)
+        required: true
+        type: string
+      delivery_days:
+        description: Supplier's estimated delivery days
+        required: true
+        type: string
+      us_stock_confirmed:
+        description: Did you verify available US warehouse stock?
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      sample_passed:
+        description: Has a sample been received and passed testing?
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      safety_documents_confirmed:
+        description: Have applicable safety documents been obtained and reviewed?
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      return_policy_confirmed:
+        description: Have supplier return/replacement terms been confirmed?
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      ad_cost:
+        description: Estimated advertising cost per order in USD
+        required: false
+        default: "0"
+        type: string
+      monthly_platform_allocation:
+        description: Allocate platform/software cost per order in USD (zero before store launch)
+        required: false
+        default: "0"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run dropshipping unit tests
+        run: python -m unittest discover -s tests -p 'test_dropship.py' -v
+
+  review:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Build quote input
+        env:
+          TITLE: ${{ inputs.title }}
+          SUPPLIER: ${{ inputs.supplier }}
+          SUPPLIER_URL: ${{ inputs.supplier_url }}
+          PRODUCT_TYPE: ${{ inputs.product_type }}
+          PRODUCT_COST: ${{ inputs.product_cost }}
+          SUPPLIER_SHIPPING: ${{ inputs.supplier_shipping }}
+          SELLING_PRICE: ${{ inputs.selling_price }}
+          CUSTOMER_SHIPPING: ${{ inputs.customer_shipping }}
+          WAREHOUSE: ${{ inputs.warehouse }}
+          DELIVERY_DAYS: ${{ inputs.delivery_days }}
+          US_STOCK_CONFIRMED: ${{ inputs.us_stock_confirmed }}
+          SAMPLE_PASSED: ${{ inputs.sample_passed }}
+          SAFETY_DOCUMENTS_CONFIRMED: ${{ inputs.safety_documents_confirmed }}
+          RETURN_POLICY_CONFIRMED: ${{ inputs.return_policy_confirmed }}
+          AD_COST: ${{ inputs.ad_cost }}
+          MONTHLY_PLATFORM_ALLOCATION: ${{ inputs.monthly_platform_allocation }}
+        run: |
+          python - <<'PY'
+          import json, os
+          keys = {
+            "title":"TITLE", "supplier":"SUPPLIER", "supplier_url":"SUPPLIER_URL",
+            "product_type":"PRODUCT_TYPE", "product_cost":"PRODUCT_COST",
+            "supplier_shipping":"SUPPLIER_SHIPPING", "selling_price":"SELLING_PRICE",
+            "customer_shipping":"CUSTOMER_SHIPPING", "warehouse":"WAREHOUSE",
+            "delivery_days":"DELIVERY_DAYS", "us_stock_confirmed":"US_STOCK_CONFIRMED",
+            "sample_passed":"SAMPLE_PASSED", "safety_documents_confirmed":"SAFETY_DOCUMENTS_CONFIRMED",
+            "return_policy_confirmed":"RETURN_POLICY_CONFIRMED", "ad_cost":"AD_COST",
+            "monthly_platform_allocation":"MONTHLY_PLATFORM_ALLOCATION"
+          }
+          with open("dropship-quote.json", "w", encoding="utf-8") as f:
+            json.dump({k: os.environ[v] for k, v in keys.items()}, f)
+          PY
+      - name: Calculate quote and send Discord alert
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python dropship.py --input dropship-quote.json
+      - name: Run dropshipping tests
+        run: python -m unittest discover -s tests -p 'test_dropship.py' -v

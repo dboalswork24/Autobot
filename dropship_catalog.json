@@ -1,0 +1,18 @@
+{
+  "catalog_version": 1,
+  "market": "United States",
+  "status": "RESEARCH IDEAS ONLY — no supplier pricing, inventory, demand, or sales are verified",
+  "supplier_to_investigate_first": "CJdropshipping",
+  "products": [
+    {"rank": 1, "name": "Braided USB-C cable 2-pack", "search_terms": ["braided USB-C cable 2 pack", "USB-C to USB-C cable US warehouse"], "category": "cable", "target_selling_price_usd": "15-19", "notes": "Check wattage rating, connector compatibility, length, and cable certification claims."},
+    {"rank": 2, "name": "USB-C cable 3-pack", "search_terms": ["USB-C cable 3 pack", "multi length USB-C cable set"], "category": "cable", "target_selling_price_usd": "17-22", "notes": "Compare pack count and actual landed price; commodity competition is high."},
+    {"rank": 3, "name": "10-foot USB-C cable 2-pack", "search_terms": ["10ft USB-C cable 2 pack", "long braided USB-C cable"], "category": "cable", "target_selling_price_usd": "15-20", "notes": "Verify real length, charging speed, and data-transfer specifications."},
+    {"rank": 4, "name": "USB-C cable organizer travel kit", "search_terms": ["travel cable organizer kit", "charging cable travel pouch"], "category": "passive accessory", "target_selling_price_usd": "15-22", "notes": "Potentially bundle-friendly and avoids selling a power adapter."},
+    {"rank": 5, "name": "Magnetic cable clips bundle", "search_terms": ["magnetic cable clips desk organizer set", "silicone cable management clips"], "category": "passive accessory", "target_selling_price_usd": "15-18", "notes": "Check adhesive quality, magnet strength, and bundle quantity."},
+    {"rank": 6, "name": "Desk cable management kit", "search_terms": ["desk cable management kit", "under desk cable organizer set"], "category": "passive accessory", "target_selling_price_usd": "18-25", "notes": "Check included pieces, dimensions, and mounting method."},
+    {"rank": 7, "name": "USB-C car charger", "search_terms": ["USB-C car charger US warehouse", "dual port car charger"], "category": "power adapter", "target_selling_price_usd": "17-25", "notes": "Do not publish until sample testing and applicable safety documentation are reviewed."},
+    {"rank": 8, "name": "Dual-port USB-C wall charger", "search_terms": ["dual port USB-C wall charger US warehouse", "20W USB-C wall adapter"], "category": "power adapter", "target_selling_price_usd": "18-25", "notes": "Higher safety and product-liability review priority; verify actual output and documentation."},
+    {"rank": 9, "name": "Wall charger and cable bundle", "search_terms": ["USB-C wall charger cable bundle", "USB-C adapter cable set"], "category": "power adapter bundle", "target_selling_price_usd": "20-25", "notes": "Verify both components, compatibility, certifications, and total landed shipping."},
+    {"rank": 10, "name": "Multi-device charging station organizer", "search_terms": ["charging station organizer family devices", "multi device charging dock"], "category": "power accessory", "target_selling_price_usd": "20-25", "notes": "Check whether power supply is included and verify electrical safety documents if applicable."}
+  ]
+}
