@@ -71,3 +71,7 @@ Example item JSON:
 ```
 
 The source names are recorded in the Discord report. Enter only genuine completed-sale observations, and keep a record of the source and matching edition/condition. This is a screening tool, not a guarantee of sale price or profit.
+
+## Dropshipping research module
+
+The separate **Dropship Product Review** workflow accepts a supplier quote, estimates landed cost, payment processing, refund reserve, ad cost, platform allocation, net profit, margin, and break-even revenue, then optionally sends the result to Discord. It does not place supplier orders or publish products. Start with `dropship_catalog.json` for ten research ideas; the listed price bands are hypotheses, not verified supplier quotes or demand data. See [the dropshipping setup guide](docs/DROPSHIPPING.md).
