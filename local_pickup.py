@@ -175,23 +175,37 @@ def discord_message(report):
 
 def main():
     webhook = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
-    raw_items = os.getenv("AUTOBOT_LOCAL_ITEMS_JSON", "").strip()
+    deal_file = os.getenv("AUTOBOT_LOCAL_DEAL_FILE", "").strip()
     if not webhook:
         raise RuntimeError("DISCORD_WEBHOOK_URL is missing")
-    if not raw_items:
-        raise RuntimeError("AUTOBOT_LOCAL_ITEMS_JSON is missing")
-    items = json.loads(raw_items)
-    report = evaluate_bundle(
-        os.environ["AUTOBOT_LISTING_URL"],
-        float(os.environ["AUTOBOT_PURCHASE_PRICE"]),
-        items,
-        target_profit=float(os.getenv("AUTOBOT_TARGET_PROFIT", "15")),
-        local_cost_per_item=float(os.getenv("AUTOBOT_LOCAL_COST_PER_ITEM", "0")),
-        ebay_shipping_per_item=float(os.getenv("AUTOBOT_EBAY_SHIPPING_PER_ITEM", "7")),
-        packing_per_item=float(os.getenv("AUTOBOT_PACKING_PER_ITEM", "1")),
-        minimum_sales=int(os.getenv("AUTOBOT_MINIMUM_SALES", "5")),
-        minimum_sources=int(os.getenv("AUTOBOT_MINIMUM_SOURCES", "2")),
-    )
+    if deal_file:
+        with open(deal_file, encoding="utf-8") as stream:
+            payload = json.load(stream)
+        report = evaluate_bundle(
+            payload["listing_url"], float(payload["purchase_price"]), payload["items"],
+            target_profit=float(payload.get("target_profit", 15)),
+            local_cost_per_item=float(payload.get("local_cost_per_item", 0)),
+            ebay_shipping_per_item=float(payload.get("ebay_shipping_per_item", 7)),
+            packing_per_item=float(payload.get("packing_per_item", 1)),
+            minimum_sales=int(payload.get("minimum_sales", 5)),
+            minimum_sources=int(payload.get("minimum_sources", 2)),
+        )
+    else:
+        raw_items = os.getenv("AUTOBOT_LOCAL_ITEMS_JSON", "").strip()
+        if not raw_items:
+            raise RuntimeError("AUTOBOT_LOCAL_ITEMS_JSON is missing")
+        items = json.loads(raw_items)
+        report = evaluate_bundle(
+            os.environ["AUTOBOT_LISTING_URL"],
+            float(os.environ["AUTOBOT_PURCHASE_PRICE"]),
+            items,
+            target_profit=float(os.getenv("AUTOBOT_TARGET_PROFIT", "15")),
+            local_cost_per_item=float(os.getenv("AUTOBOT_LOCAL_COST_PER_ITEM", "0")),
+            ebay_shipping_per_item=float(os.getenv("AUTOBOT_EBAY_SHIPPING_PER_ITEM", "7")),
+            packing_per_item=float(os.getenv("AUTOBOT_PACKING_PER_ITEM", "1")),
+            minimum_sales=int(os.getenv("AUTOBOT_MINIMUM_SALES", "5")),
+            minimum_sources=int(os.getenv("AUTOBOT_MINIMUM_SOURCES", "2")),
+        )
     import requests
     response = requests.post(
         webhook, json={"content": discord_message(report)},
