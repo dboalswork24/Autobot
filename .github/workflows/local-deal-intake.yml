@@ -4,10 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       source:
-        description: Where you found it
+        description: Where you found the product (Amazon, Facebook Marketplace, local pickup, or other)
         required: true
         type: choice
         options:
+          - Amazon
           - Facebook Marketplace
           - Local pickup
           - Other
