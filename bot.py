@@ -157,6 +157,175 @@ def run_manual(a,cfg,db):
     log.info("Alert sent: estimated net $%.2f, ROI %.1f%%",d["net_profit"],d["roi"])
     return 0
 
+
+def ebay_active_comps(token, query, limit=10):
+    """Fetch current eBay asking prices; these are not completed-sale evidence."""
+    response=requests.get(
+        "https://api.ebay.com/buy/browse/v1/item_summary/search",
+        headers={"Authorization":f"Bearer {token}",
+                 "X-EBAY-C-MARKETPLACE-ID":"EBAY_US"},
+        params={"q":query,
+                "filter":"buyingOptions:{FIXED_PRICE},priceCurrency:USD,itemLocationCountry:US",
+                "sort":"price","limit":min(max(int(limit),1),50)},
+        timeout=25,
+    )
+    response.raise_for_status()
+    payload=response.json()
+    rows=[]
+    for item in payload.get("itemSummaries",[]):
+        price=item.get("price") or {}
+        if price.get("currency","USD")!="USD":
+            continue
+        try:
+            amount=float(price.get("value"))
+            if amount<=0 or not math.isfinite(amount):
+                continue
+        except (TypeError,ValueError):
+            continue
+        shipping=None
+        options=item.get("shippingOptions") or []
+        if options:
+            cost=(options[0].get("shippingCost") or {}).get("value")
+            try:
+                shipping=float(cost) if cost is not None else None
+            except (TypeError,ValueError):
+                shipping=None
+        rows.append({"title":item.get("title","")[:160],"price":amount,
+                     "shipping":shipping,"url":item.get("itemWebUrl","")})
+    return {"count":int(payload.get("total",len(rows)) or 0),"items":rows}
+
+
+def analyze_manual_product(args,cfg,db,sold_lookup=None,active_lookup=None):
+    """Research a user-submitted product using sold evidence and optional active asks."""
+    title=(getattr(args,"title","") or "").strip()
+    url=(getattr(args,"url","") or "").strip()
+    if not title:
+        raise ValueError("A product title or exact model number is required")
+    if not is_https_url(url):
+        raise ValueError("Product/source URL must be a valid HTTPS link")
+    condition=getattr(args,"condition","new")
+    if condition not in ("new","used"):
+        raise ValueError("Condition must be new or used")
+    purchase=float(args.purchase_price)
+    if purchase<=0 or not math.isfinite(purchase):
+        raise ValueError("Purchase price must be greater than zero")
+    sold_cfg=cfg.get("sold_comps",{}) or {}
+    minimum=int(sold_cfg.get("minimum_sales",5))
+    days=int(sold_cfg.get("lookback_days",90))
+    limit=int(sold_cfg.get("results_limit",10))
+    cache_days=int(sold_cfg.get("cache_days",30))
+    max_daily=int(sold_cfg.get("max_lookups_per_day",2))
+    key=os.getenv("SOLDCOMPS_API_KEY","").strip()
+    comps=None
+    sold_status="NOT CHECKED — SOLDCOMPS_API_KEY is not configured"
+    lookup=sold_lookup or sold_comps.lookup_sold_comps
+    if key:
+        try:
+            comps=lookup(title,key,db,limit=limit,days=days,
+                         max_daily_lookups=max_daily,cache_days=cache_days,
+                         minimum_sales=1,condition=condition)
+            sold_status="Retrieved eBay completed-sale records from SoldComps.io"
+        except sold_comps.DailyLookupLimit as exc:
+            sold_status=str(exc)
+        except (requests.RequestException,ValueError,KeyError,TypeError) as exc:
+            sold_status=f"NO VERIFIED SOLD DATA — {str(exc)[:180]}"
+    clean_count=int((comps or {}).get("validated_count",0) or 0)
+    stats=(comps or {}).get("stats") or {}
+    verified=clean_count>=minimum and bool(stats.get("p25")) and bool(stats.get("median"))
+    p25=float(stats.get("p25") or 0) if verified else 0
+    median=float(stats.get("median") or 0) if verified else 0
+    common={
+        "purchase_price":purchase,
+        "inbound_shipping":float(getattr(args,"inbound_shipping",0)),
+        "outbound_shipping":float(getattr(args,"outbound_shipping",7)),
+        "packing_cost":float(getattr(args,"packing_cost",1)),
+        "fee_rate":float(getattr(args,"fee_rate",.136)),
+        "fixed_fee":float(getattr(args,"fixed_fee",.40)),
+        "purchase_tax":float(getattr(args,"purchase_tax",0)),
+    }
+    conservative=calculate_profit(resale_price=p25,**common) if verified else None
+    typical=calculate_profit(resale_price=median,**common) if verified else None
+
+    active={"count":0,"items":[]}
+    active_status="NOT CHECKED — eBay developer credentials are not configured"
+    cid=os.getenv("EBAY_CLIENT_ID","").strip()
+    secret=os.getenv("EBAY_CLIENT_SECRET","").strip()
+    if cid and secret:
+        try:
+            token=ebay_token(cid,secret)
+            active=(active_lookup or ebay_active_comps)(token,title,10)
+            active_status="Current eBay asking prices (not sold prices)"
+        except (requests.RequestException,ValueError,KeyError,TypeError) as exc:
+            active_status=f"eBay active listings unavailable — {str(exc)[:150]}"
+
+    target=float(cfg["min_net_profit"])
+    if not verified:
+        verdict="NEEDS RESEARCH — not enough clean sold matches"
+    elif conservative["net_profit"]>=target:
+        verdict="BUY CANDIDATE — conservative sold-price estimate clears target"
+    else:
+        verdict="PASS — conservative sold-price estimate is below target"
+    return {
+        "source":getattr(args,"source","Other"),"title":title,"url":url,
+        "condition":condition,"purchase_price":purchase,
+        "sold_status":sold_status,"sold_comp_count":clean_count,
+        "sold_provider_count":int((comps or {}).get("provider_count",(comps or {}).get("count",0)) or 0),
+        "sold_days":int((comps or {}).get("window_days",days) or days),
+        "sold_p25":p25,"sold_median":median,"verified":verified,
+        "conservative_profit":conservative,"median_profit":typical,
+        "active_status":active_status,"active_count":active["count"],
+        "active_items":active["items"],"minimum_profit":target,
+        "verdict":verdict,
+    }
+
+
+def send_manual_research_discord(webhook,report):
+    if not webhook:
+        raise RuntimeError("DISCORD_WEBHOOK_URL is missing")
+    fields=[
+        {"name":"PURCHASE COST","value":f"${report['purchase_price']:.2f}","inline":True},
+        {"name":"CONDITION","value":report["condition"].upper(),"inline":True},
+        {"name":"DECISION","value":report["verdict"],"inline":False},
+        {"name":"SOLD DATA","value":report["sold_status"][:1024],"inline":False},
+        {"name":"Clean matching sold records","value":str(report["sold_comp_count"]),"inline":True},
+    ]
+    if report["verified"]:
+        low=report["conservative_profit"]
+        med=report["median_profit"]
+        fields.extend([
+            {"name":"Conservative resale (25th percentile)","value":f"${report['sold_p25']:.2f}","inline":True},
+            {"name":"Sold median","value":f"${report['sold_median']:.2f}","inline":True},
+            {"name":"Estimated net at conservative resale","value":f"${low['net_profit']:.2f}","inline":True},
+            {"name":"Estimated net at sold median","value":f"${med['net_profit']:.2f}","inline":True},
+            {"name":"Estimated selling fee","value":f"${low['marketplace_fee']:.2f}","inline":True},
+            {"name":"Outbound shipping + packing","value":f"${low['outbound_shipping']+low['packing_cost']:.2f}","inline":True},
+        ])
+    fields.append({"name":"ACTIVE EBAY LISTINGS","value":report["active_status"][:1024],"inline":False})
+    active_lines=[]
+    for item in report["active_items"][:5]:
+        shipping=f" + ${item['shipping']:.2f} ship" if item.get("shipping") is not None else " + shipping unknown"
+        link=f" — {item['url']}" if item.get("url") else ""
+        active_lines.append(f"${item['price']:.2f}{shipping}: {item['title']}{link}")
+    if active_lines:
+        fields.append({"name":f"Current eBay asking prices ({report['active_count']} found)",
+                       "value":"\n".join(active_lines)[:1024],"inline":False})
+    embed={"title":f"Manual product research: {report['title'][:180]}",
+           "url":report["url"],"description":report["verdict"],
+           "color":3066993 if report["verified"] and report["conservative_profit"]["net_profit"]>=report["minimum_profit"] else 15105570,
+           "fields":fields,
+           "footer":{"text":"Sold data by SoldComps.io • Active listings are asking prices, not completed sales"}}
+    response=requests.post(webhook,json={"content":"Autobot finished your manual product research. Review exact model, condition, fees and shipping before buying.","embeds":[embed]},
+        headers={"User-Agent":"Autobot-Manual-Product-Research/1.0"},timeout=20)
+    response.raise_for_status()
+
+
+def run_manual_research(args,cfg,db):
+    report=analyze_manual_product(args,cfg,db)
+    send_manual_research_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),report)
+    log.info("Manual research sent to Discord: %s",report["verdict"])
+    return 0
+
+
 def ebay_token(cid,secret):
     auth=base64.b64encode(f"{cid}:{secret}".encode()).decode()
     r=requests.post("https://api.ebay.com/identity/v1/oauth2/token",headers={"Content-Type":"application/x-www-form-urlencoded","Authorization":f"Basic {auth}"},data={"grant_type":"client_credentials","scope":"https://api.ebay.com/oauth/api_scope"},timeout=25)
@@ -291,7 +460,9 @@ def run_ebay(cfg,db):
 def main():
     p=argparse.ArgumentParser(description="Autobot multi-source resale deal assistant")
     p.add_argument("--config",default="config.yaml"); p.add_argument("--db",default=os.getenv("DB_PATH","seen_listings.db"))
-    p.add_argument("--manual-deal",action="store_true"); p.add_argument("--source",choices=("Amazon","Facebook Marketplace","Local pickup","Other"),default="Other")
+    p.add_argument("--manual-deal",action="store_true"); p.add_argument("--manual-research",action="store_true")
+    p.add_argument("--source",choices=("Sam's Club","Walmart","Costco","Amazon","Facebook Marketplace","Local pickup","Other"),default="Other")
+    p.add_argument("--condition",choices=("new","used"),default="new")
     p.add_argument("--title",default=""); p.add_argument("--url",default="")
     for arg,default in (("purchase-price",0),("resale-price",0),("inbound-shipping",0),("outbound-shipping",0),("packing-cost",1),("fee-rate",.136),("fixed-fee",.40),("purchase-tax",0)):
         p.add_argument("--"+arg,type=float,default=default)
@@ -299,6 +470,8 @@ def main():
     # Map CLI names to Python attributes.
     a.purchase_price=a.purchase_price; a.resale_price=a.resale_price
     cfg=load_config(a.config)
+    if a.manual_research:
+        raise SystemExit(run_manual_research(a,cfg,a.db))
     raise SystemExit(run_manual(a,cfg,a.db) if a.manual_deal else run_ebay(cfg,a.db))
 
 if __name__=="__main__": main()
