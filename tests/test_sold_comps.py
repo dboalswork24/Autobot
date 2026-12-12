@@ -50,6 +50,13 @@ class SoldCompsTests(unittest.TestCase):
         data={"count":20,"stats":{"p25":30,"median":40,"currency":"USD"},"items":[]}
         with self.assertRaises(ValueError):
             sold_comps.validate_sold_comp_response(data,"Xbox Series X controller",5)
+    def test_rejects_too_few_clean_item_examples_even_when_total_count_is_high(self):
+        data={"count":25,"stats":{"p25":30,"median":40,"currency":"USD"},
+              "items":[{"title":"Xbox Series X controller","condition":"Pre-Owned","flags":[],
+                        "sold_price":{"value":40,"currency":"USD"}}]}
+        with self.assertRaises(ValueError):
+            sold_comps.validate_sold_comp_response(data,"Xbox Series X controller",5)
+
     def test_lookup_uses_api_and_caches_success(self):
         response = Mock()
         response.json.return_value = {
