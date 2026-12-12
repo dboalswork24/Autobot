@@ -12,6 +12,18 @@ class AutobotTests(unittest.TestCase):
         d=bot.calculate_profit(10,40,0,7,1,.136,.40)
         self.assertEqual(d["marketplace_fee"],5.84)
         self.assertEqual(d["net_profit"],16.16)
+    def test_purchase_tax_is_included_in_profit_and_roi(self):
+        d=bot.calculate_profit(10,40,0,7,1,.136,.40,purchase_tax=0.70)
+        self.assertEqual(d["purchase_tax"],0.70)
+        self.assertEqual(d["acquisition_cost"],10.70)
+        self.assertEqual(d["net_profit"],15.46)
+        self.assertAlmostEqual(d["roi"],144.5,places=1)
+    def test_deal_quality_ranking_prefers_verified_strong_deals(self):
+        deals=[{"net_profit":18,"roi":60,"sold_comp_count":8,"price_verification":"VERIFIED SOLD COMPS"},
+               {"net_profit":16,"roi":50,"sold_comp_count":0,"price_verification":"UNVERIFIED ESTIMATE"}]
+        ranked=bot.rank_deals(deals,15)
+        self.assertGreater(ranked[0]["quality_score"],ranked[1]["quality_score"])
+        self.assertEqual(ranked[0]["quality_label"],"Good")
     def test_rejects_negative_and_nonfinite_costs(self):
         for value in (-1,float("nan"),float("inf")):
             with self.assertRaises(ValueError): bot.calculate_profit(value,40)
