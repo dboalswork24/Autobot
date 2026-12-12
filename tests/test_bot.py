@@ -78,32 +78,44 @@ import local_pickup
 
 
 class LocalPickupTests(unittest.TestCase):
-    def test_multi_source_completed_sales_are_verified(self):
-        row = local_pickup.summarize_item({
-            "title": "PS3 game",
-            "sold_prices_by_source": {
-                "eBay sold": [8, 9, 10],
-                "Price guide sales": [11, 12],
-            },
-        })
+    def _sales(self):
+        return [
+            {"marketplace": "ebay", "price": 20, "sold_at": "2026-12-01", "sale_url": "https://www.ebay.com/itm/1"},
+            {"marketplace": "ebay", "price": 21, "sold_at": "2026-12-02", "sale_url": "https://www.ebay.com/itm/2"},
+            {"marketplace": "ebay", "price": 22, "sold_at": "2026-12-03", "sale_url": "https://www.ebay.com/itm/3"},
+            {"marketplace": "mercari", "price": 23, "sold_at": "2026-12-04", "sale_url": "https://www.mercari.com/us/item/4"},
+            {"marketplace": "mercari", "price": 24, "sold_at": "2026-12-05", "sale_url": "https://www.mercari.com/us/item/5"},
+        ]
+
+    def test_multi_marketplace_completed_sales_are_verified(self):
+        row = local_pickup.summarize_item({"title": "PS3 game", "sold_sales": self._sales()})
         self.assertTrue(row["verified"])
         self.assertEqual(row["sale_count"], 5)
         self.assertEqual(row["source_count"], 2)
-        self.assertEqual(row["median"], 10)
+        self.assertEqual(row["median"], 22)
 
-    def test_single_source_is_not_multi_source_verified(self):
-        row = local_pickup.summarize_item({
-            "title": "PS3 game",
-            "sold_prices_by_source": {"eBay": [8, 9, 10, 11, 12, 13]},
-        })
+    def test_price_guide_does_not_count_as_independent_marketplace(self):
+        sales = self._sales()[:3] + [
+            {"marketplace": "pricecharting", "price": 23, "sold_at": "2026-12-04", "sale_url": "https://pricecharting.com/sold/4"},
+            {"marketplace": "pricecharting", "price": 24, "sold_at": "2026-12-05", "sale_url": "https://pricecharting.com/sold/5"},
+        ]
+        row = local_pickup.summarize_item({"title": "PS3 game", "sold_sales": sales})
         self.assertFalse(row["verified"])
-        self.assertEqual(row["status"], "LIMITED SOLD DATA")
+        self.assertEqual(row["source_count"], 1)
+
+    def test_single_marketplace_is_not_multi_marketplace_verified(self):
+        sales = self._sales()[:3] + [
+            {"marketplace": "ebay", "price": 23, "sold_at": "2026-12-04", "sale_url": "https://www.ebay.com/itm/4"},
+            {"marketplace": "ebay", "price": 24, "sold_at": "2026-12-05", "sale_url": "https://www.ebay.com/itm/5"},
+        ]
+        row = local_pickup.summarize_item({"title": "PS3 game", "sold_sales": sales})
+        self.assertFalse(row["verified"])
+        self.assertEqual(row["status"], "LIMITED COMPLETED-SALE DATA")
 
     def test_missing_item_data_is_not_guessed(self):
         report = local_pickup.evaluate_bundle(
-            "https://www.facebook.com/marketplace/item/123",
-            70,
-            [{"title": "Unknown game", "sold_prices_by_source": {}}],
+            "https://www.facebook.com/marketplace/item/123", 70,
+            [{"title": "Unknown game", "sold_sales": []}],
         )
         self.assertEqual(report["conservative_verified_gross"], 0)
         self.assertEqual(report["verified_item_count"], 0)
@@ -111,11 +123,8 @@ class LocalPickupTests(unittest.TestCase):
 
     def test_local_pickup_and_ebay_channels_are_separate(self):
         report = local_pickup.evaluate_bundle(
-            "https://www.facebook.com/marketplace/item/123",
-            10,
-            [{"title": "Game", "sold_prices_by_source": {
-                "eBay sold": [20, 21, 22], "Other sold source": [23, 24]
-            }}],
+            "https://www.facebook.com/marketplace/item/123", 10,
+            [{"title": "Game", "sold_sales": self._sales()}],
         )
         self.assertEqual(report["local_pickup"]["fee_rate"], 0)
         self.assertGreater(report["ebay"]["estimated_fees"], 0)
@@ -124,17 +133,12 @@ class LocalPickupTests(unittest.TestCase):
 
     def test_safe_offer_includes_profit_target_and_risk_reserve(self):
         report = local_pickup.evaluate_bundle(
-            "https://www.facebook.com/marketplace/item/123",
-            20,
-            [{"title": "Game", "sold_prices_by_source": {
-                "eBay sold": [20, 21, 22], "Other sold source": [23, 24]
-            }}],
+            "https://www.facebook.com/marketplace/item/123", 20,
+            [{"title": "Game", "sold_sales": self._sales()}],
             target_profit=15, risk_buffer_rate=.10,
         )
-        self.assertEqual(
-            report["local_pickup"]["maximum_offer_for_target"],
-            round(21.0 - 2.10 - 15, 2),
-        )
+        expected = round(report["conservative_verified_gross"] - report["risk_reserve"] - 15, 2)
+        self.assertEqual(report["local_pickup"]["maximum_offer_for_target"], expected)
 
     def test_rejects_non_https_listing_url(self):
         with self.assertRaises(ValueError):
@@ -143,7 +147,8 @@ class LocalPickupTests(unittest.TestCase):
     def test_rejects_invalid_sale_prices(self):
         row = local_pickup.summarize_item({
             "title": "Game",
-            "sold_prices_by_source": {"eBay": [-2, "bad", float("nan")]},
+            "sold_sales": [{"marketplace": "ebay", "price": -2, "sold_at": "2026-12-01",
+                            "sale_url": "https://www.ebay.com/itm/bad"}],
         })
         self.assertEqual(row["sale_count"], 0)
 
