@@ -63,7 +63,7 @@ def validate_sold_comp_response(data, query, minimum_sales=5):
     required={t for t in query_tokens if len(t)>=2}
     valid=[]
     for item in items:
-        if not isinstance(item,dict) or item.get("flags") not in ([],None): continue
+        if not isinstance(item,dict) or item.get("flags") != []: continue
         title_tokens=_tokens(item.get("title",""))
         if numeric and not numeric.issubset(title_tokens): continue
         overlap=len(required & title_tokens)/max(1,len(required))
@@ -131,7 +131,7 @@ def get_cached(query, db_path, cache_days=30):
 
 
 def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
-                      max_daily_lookups=2, cache_days=30, session=requests):
+                      max_daily_lookups=2, cache_days=30, minimum_sales=1, session=requests):
     if not api_key:
         raise ValueError("SOLDCOMPS_API_KEY is not configured")
     query = normalize_query(query)
@@ -139,7 +139,7 @@ def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
         return None
     cached = get_cached(query, db_path, cache_days=cache_days)
     if cached is not None:
-        return cached
+        return validate_sold_comp_response(cached, query, minimum_sales=minimum_sales)
 
     init_storage(db_path)
     today = datetime.now(timezone.utc).date().isoformat()
@@ -162,7 +162,7 @@ def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
     response.raise_for_status()
     data = response.json()
     # Cache only a structurally valid response with item-level support.
-    validate_sold_comp_response(data, query, minimum_sales=1)
+    validate_sold_comp_response(data, query, minimum_sales=minimum_sales)
     stats = data.get("stats") or {}
     if "count" not in data or not isinstance(stats, dict):
         raise ValueError("Sold comps response is missing sales statistics")
