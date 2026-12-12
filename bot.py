@@ -236,11 +236,13 @@ def run_ebay(cfg,db):
             candidate["inbound_shipping"],candidate["outbound_shipping"],
             candidate["packing_cost"],candidate["fee_rate"],candidate["fixed_fee"],purchase_tax=candidate["purchase_tax"])
         if p["net_profit"]>=float(cfg["min_net_profit"]):
-            deal={"source":"eBay","title":candidate["title"],"url":candidate["url"],**p,
-              "price_verification":"VERIFIED SOLD COMPS — provider returned matching completed-sale data","sold_comp_count":count,"sold_comp_days":int(comps.get("window_days",days)),
+            deal={"item_id":iid,"source":"eBay","title":candidate["title"],"url":candidate["url"],**p,
+              "price_verification":"VERIFIED SOLD COMPS — at least five clean, matching completed-sale examples","sold_comp_count":count,"sold_comp_days":int(comps.get("window_days",days)),
               "sold_comp_p25":conservative,"sold_comp_median":median}
             found.append(deal)
             alerted+=1
+            processed+=1
+            continue
             log.info("Sold-comp-qualified alert sent: %s; %d sales; conservative resale $%.2f; estimated net $%.2f",
                 candidate["title"],count,conservative,p["net_profit"])
         else:
@@ -249,6 +251,10 @@ def run_ebay(cfg,db):
         sold_comps.complete(iid,db); mark_seen([iid],db); processed+=1
     if found:
         send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),found)
+        completed_ids=[d["item_id"] for d in found]
+        for item_id in completed_ids:
+            sold_comps.complete(item_id,db)
+        mark_seen(completed_ids,db)
     log.info("eBay sold-comps scan complete; processed %d queued candidates, sent %d qualified alerts; max %d new sold lookups/day",
         processed,alerted,max_daily)
     return 0
