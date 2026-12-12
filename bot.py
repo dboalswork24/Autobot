@@ -263,8 +263,8 @@ def analyze_manual_product(args,cfg,db,sold_lookup=None,active_lookup=None):
     target=float(cfg["min_net_profit"])
     if not verified:
         verdict="NEEDS RESEARCH — not enough clean sold matches"
-    elif shipping_status.startswith("NOT AVAILABLE"):
-        verdict=f"NEEDS SHIPPING QUOTE — confirm delivery cost to ZIP {destination_zip}"
+    elif shipping_status.startswith(("NOT AVAILABLE","PAGE METADATA")):
+        verdict=f"NEEDS SHIPPING CONFIRMATION — verify delivery cost to ZIP {destination_zip}"
     elif conservative["net_profit"]>=target:
         verdict="BUY CANDIDATE — conservative sold-price estimate clears target"
     else:
