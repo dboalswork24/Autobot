@@ -36,3 +36,8 @@ jobs:
           assert 'cron: "*/30 * * * *"' in workflow
           print("Starter config and 30-minute schedule validated.")
           PY
+
+      - name: Syntax-check Cloudflare notification Worker
+        run: |
+          node --check cloudflare/ebay-notifications-worker.js
+          echo "Cloudflare Worker JavaScript syntax is valid."
