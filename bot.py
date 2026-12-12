@@ -66,7 +66,7 @@ def is_https_url(url):
 def manual_deal(args,cfg):
     if not args.title.strip(): raise ValueError("A product title is required")
     if not is_https_url(args.url): raise ValueError("Listing URL must be a valid HTTPS link")
-    p=calculate_profit(args.purchase_price,args.resale_price,args.inbound_shipping,args.outbound_shipping,args.packing_cost,args.fee_rate,args.fixed_fee,args.purchase_tax)
+    p=calculate_profit(args.purchase_price,args.resale_price,args.inbound_shipping,args.outbound_shipping,args.packing_cost,args.fee_rate,args.fixed_fee,getattr(args,"purchase_tax",0))
     return {"source":args.source,"title":args.title.strip(),"url":args.url,"price_verification":"UNVERIFIED ESTIMATE — user-entered resale price; no sold-comps check",**p,
       "verdict":"MEETS PROFIT TARGET" if p["net_profit"]>=float(cfg["min_net_profit"]) else "BELOW PROFIT TARGET"}
 
@@ -210,7 +210,7 @@ def run_ebay(cfg,db):
         try:
             comps=sold_comps.lookup_sold_comps(
                 candidate["title"],comps_key,db,limit=limit,days=days,
-                max_daily_lookups=max_daily,cache_days=cache_days,
+                max_daily_lookups=max_daily,cache_days=cache_days,minimum_sales=min_sales,
             )
         except sold_comps.DailyLookupLimit as exc:
             log.info("%s; %d candidates remain queued for later scans",exc,len(sold_comps.queued_items(db)))
