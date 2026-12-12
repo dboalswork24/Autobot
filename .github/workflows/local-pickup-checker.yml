@@ -18,7 +18,7 @@ on:
       items_json:
         description: >-
           JSON array of item objects. Each item needs title and
-          sold_prices_by_source, for example {"title":"Game","sold_prices_by_source":{"eBay sold":[10,12],"PriceCharting sold":[11,13,14]}}
+          sold_sales records with marketplace, price, sold_at, and HTTPS sale_url. Supported marketplaces: ebay, mercari, whatnot, facebook_marketplace. PriceCharting/SoldComps/retail guides do not count as independent marketplaces.
         required: true
         type: string
       target_profit:
