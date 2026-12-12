@@ -9,7 +9,15 @@ marketplace_id: EBAY_US
 item_location_country: US
 results_per_target: 100
 
-# These resale values are rough screening assumptions. Verify recent sold comps manually.
+# Sold-price checks use a free SoldComps.io key. Budget is capped to stay within 2,000 monthly credits.
+sold_comps:
+  max_lookups_per_day: 2
+  minimum_sales: 5
+  results_limit: 10
+  lookback_days: 90
+  cache_days: 30
+
+# These resale values are legacy fallback assumptions used only until the API key is added.
 targets:
   - name: Used video game controllers
     query: "used tested Xbox PlayStation Nintendo controller"
