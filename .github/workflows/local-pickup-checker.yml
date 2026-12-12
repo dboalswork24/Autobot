@@ -1,6 +1,12 @@
 name: Local Pickup Deal Checker
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "local-pickup-deals/active.json"
+      - "local_pickup.py"
+      - ".github/workflows/local-pickup-checker.yml"
   workflow_dispatch:
     inputs:
       listing_url:
@@ -52,6 +58,7 @@ jobs:
       - name: Validate inputs and calculate channel-specific resale report
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          AUTOBOT_LOCAL_DEAL_FILE: ${{ github.event_name == 'push' && 'local-pickup-deals/active.json' || '' }}
           AUTOBOT_LISTING_URL: ${{ inputs.listing_url }}
           AUTOBOT_PURCHASE_PRICE: ${{ inputs.purchase_price }}
           AUTOBOT_LOCAL_ITEMS_JSON: ${{ inputs.items_json }}
