@@ -115,7 +115,7 @@ def send_alerts(deals):
                 f"**PRICE VERIFICATION: UNVERIFIED ESTIMATE**\n**Feed price (unverified):** {price}\n{screening}\n"
                 f"**Assumptions:** {SELLING_FEE_RATE:.1%} selling fee + ${FIXED_FEE:.2f} fixed fee + "
                 f"${PACKING_COST:.2f} packing + ${DEFAULT_OUTBOUND_SHIPPING:.2f} outbound shipping.\n"
-                "**PRICE STATUS:** No completed-sale price check was performed for this candidate.\\n"
+                "**PRICE STATUS:** No completed-sale price check was performed for this candidate.\n"
                 "**Important:** This is a break-even screening aid, NOT a verified profit estimate. "
                 "Confirm the Amazon checkout price, item condition, restrictions, and recent sold comps before buying. "
                 "Manual approval required; Autobot never purchases automatically."})
