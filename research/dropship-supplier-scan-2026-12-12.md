@@ -37,6 +37,53 @@ https://www.cjdropshipping.com/product/6a-double-usb-type-c-cable-120w-fast-char
 
 The earlier public search snapshot showed $5.24 shipping and 5–11 days; that older snapshot is superseded by the user's live calculator result above. The live result still indicates China fulfillment, not US warehouse stock.
 
+## US-fulfillment supplier comparison
+
+### Doba / The Perfect Part — product lead, but poor fit for current budget
+
+Exact listing:
+https://www.doba.com/product/CAejvHmczKqi/dropshipping-braided-usb-c-type-c-fast-charging-data-sync-charger-cable-cord-3610ft-lot.html
+
+- Product: braided USB-C to USB-C cable, selectable 3 ft / 6 ft / 10 ft, one-, three- or ten-packs and other variants.
+- Supplier: The Perfect Part.
+- Listing reports US origin, in-stock status, estimated 2–5 day US delivery via USPS, and estimated two-business-day processing.
+- Product price and inventory are hidden until signup; actual landed cost is unknown.
+- Doba's current pricing page shows Limited at $28.67/month billed quarterly; Basic at $57/month billed quarterly (7-day $0.99 trial); Standard at $142.67/month billed quarterly. Shopify App Store listing displays $29.99/month for Limited and $59.99/month for Basic. Verify the checkout terms before any commitment.
+- **Decision:** Do not subscribe now. Doba's recurring platform fee is not compatible with the $0–$50 startup budget, even though the US delivery model is attractive.
+
+Sources:
+https://www.doba.com/pricing
+https://apps.shopify.com/doba-1
+
+### HDNY Wholesale — domestic stock, but minimum too high
+
+Listing:
+https://hdnywholesale.com/products/usb-to-usb-c-cable-1m
+
+- USB-A to USB-C 1-meter cable, SKU HD-1226.
+- Listing snapshot showed 23 units on hand and same-day dispatch from Brooklyn, NY for orders before 2 p.m. ET.
+- Blind dropshipping is available on request.
+- Minimum order is $100; wholesale price requires a free account sign-in.
+- **Decision:** Not a fit for the current $0–$50 starting budget. Also confirm whether supplier supports single-order fulfillment and exact postage to ZIP 34946 before reconsidering.
+
+Source:
+https://hdnywholesale.com/products/usb-to-usb-c-cable-1m
+
+### Entro Wholesale — domestic distributor lead, terms unconfirmed
+
+Catalog:
+https://www.entrowholesale.com/collections/cables
+
+- New York-based wholesale phone-accessory distributor.
+- Says orders ship from its New York warehouse and delivery is typically 3–5 business days across the continental US.
+- Pricing is restricted to verified businesses.
+- Free ground shipping is stated for orders over $300.
+- Dropshipping and single-unit order terms have not been verified.
+- **Decision:** Keep as a contact lead only; not yet a confirmed dropship supplier.
+
+Source:
+https://www.entrowholesale.com/collections/cables
+
 ## Latest CJ shipping and warehouse guidance
 
 CJ's own FAQ says shipping should be calculated on the product page by selecting the shipping method and destination; for an exact address/order, its Orders Fulfillment page can calculate the rate. It also documents the account path **name > Tool > Shipping Calculation**. See:
@@ -60,9 +107,12 @@ These are reference prices for different branded products, not proof of equivale
 
 1. The 6A dual USB-C cable remains a lead for further evaluation because the confirmed item-plus-shipping cost is $5.97 and the displayed delivery estimate is 4–8 days.
 2. Its China-only fulfillment is a drawback relative to the preferred US-warehouse model. Compare other suppliers and SKUs before selecting it.
-3. Second lead: 3.1A cable, only if a useful multi-pack can be sourced and its specifications are clear.
-4. Third lead: magnetic rotating cable, as a possible differentiated offer; sample testing is essential.
-5. Do not prioritize the $11.98 organizer at the current target selling price without a bundle or higher-price strategy.
+3. Doba has a promising US-fulfilled cable listing, but recurring subscription costs exceed the spirit of the current $0–$50 test budget; do not subscribe.
+4. HDNY has domestic stock and blind-dropship availability on request, but its $100 minimum exceeds the current budget.
+5. Entro is a domestic wholesale lead, but dropshipping terms and prices remain unverified.
+6. Second CJ lead: 3.1A cable, only if a useful multi-pack can be sourced and its specifications are clear.
+7. Third CJ lead: magnetic rotating cable, as a possible differentiated offer; sample testing is essential.
+8. Do not prioritize the $11.98 organizer at the current target selling price without a bundle or higher-price strategy.
 
 ## Profit screen
 
@@ -81,9 +131,9 @@ This is a planning estimate, not guaranteed profit. It assumes the $0.66 variant
 - Recheck exact SKU, variant, stock and ZIP 34946 shipping at order time.
 - Record shipping method, processing time, delivery estimate and tracking method.
 - Ask CJ to confirm the return/replacement process and who pays return shipping.
+- For any alternative, confirm one-unit dropshipping, actual supplier price, shipping to ZIP 34946, tracking, returns and no subscription or minimum-order requirement.
 - Order one sample only after landed cost and terms look viable.
 - Test the cable with compatible devices and a USB-C power meter; do not repeat wattage claims unless validated.
-- Compare at least two alternative suppliers, including a verified US-warehouse option if available.
 - Keep all ordering and Shopify publishing manual.
 
 No supplier order was placed. No Shopify store was created. No supplier API/catalog integration is active yet.
