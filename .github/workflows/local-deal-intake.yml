@@ -1,0 +1,89 @@
+name: Submit Local Resale Deal
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Where you found it
+        required: true
+        type: choice
+        options:
+          - Facebook Marketplace
+          - Local pickup
+          - Other
+      title:
+        description: Product title
+        required: true
+        type: string
+      url:
+        description: Full HTTPS listing URL
+        required: true
+        type: string
+      purchase_price:
+        description: What you will pay (USD)
+        required: true
+        type: string
+      resale_price:
+        description: Conservative expected resale price (USD)
+        required: true
+        type: string
+      inbound_shipping:
+        description: Shipping to you (USD; 0 for pickup)
+        required: true
+        default: "0"
+        type: string
+      outbound_shipping:
+        description: Shipping to buyer (USD)
+        required: true
+        default: "7"
+        type: string
+      packing_cost:
+        description: Packing cost (USD)
+        required: true
+        default: "1"
+        type: string
+      fee_rate:
+        description: Marketplace fee estimate as decimal (eBay planning default 0.136)
+        required: true
+        default: "0.136"
+        type: string
+      fixed_fee:
+        description: Fixed order fee estimate (USD)
+        required: true
+        default: "0.40"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  analyze-deal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Analyze deal and send Discord alert
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DEAL_SOURCE: ${{ inputs.source }}
+          DEAL_TITLE: ${{ inputs.title }}
+          DEAL_URL: ${{ inputs.url }}
+          PURCHASE_PRICE: ${{ inputs.purchase_price }}
+          RESALE_PRICE: ${{ inputs.resale_price }}
+          INBOUND_SHIPPING: ${{ inputs.inbound_shipping }}
+          OUTBOUND_SHIPPING: ${{ inputs.outbound_shipping }}
+          PACKING_COST: ${{ inputs.packing_cost }}
+          FEE_RATE: ${{ inputs.fee_rate }}
+          FIXED_FEE: ${{ inputs.fixed_fee }}
+        run: |
+          python bot.py --manual-deal \
+            --source "$DEAL_SOURCE" --title "$DEAL_TITLE" --url "$DEAL_URL" \
+            --purchase-price "$PURCHASE_PRICE" --resale-price "$RESALE_PRICE" \
+            --inbound-shipping "$INBOUND_SHIPPING" --outbound-shipping "$OUTBOUND_SHIPPING" \
+            --packing-cost "$PACKING_COST" --fee-rate "$FEE_RATE" --fixed-fee "$FIXED_FEE"
