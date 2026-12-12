@@ -73,6 +73,19 @@ class SoldCompsTests(unittest.TestCase):
         self.assertLessEqual(scored["quality_score"], 54)
         self.assertEqual(scored["quality_label"], "Unverified")
 
+    def test_new_and_used_condition_filters_are_separate(self):
+        new_data={"count":5,"stats":{"currency":"USD"},
+                  "items":[{"title":"Invicta Pro Diver 36973","condition":"Brand New",
+                            "flags":[],"sold_price":{"value":98,"currency":"USD"}}
+                           for _ in range(5)]}
+        result=sold_comps.validate_sold_comp_response(
+            new_data,"Invicta Pro Diver 36973",5,condition="new"
+        )
+        self.assertEqual(result["validated_count"],5)
+        self.assertEqual(result["stats"]["median"],98)
+        self.assertNotEqual(sold_comps.query_key("Invicta Pro Diver 36973","new"),
+                            sold_comps.query_key("Invicta Pro Diver 36973","used"))
+
     def test_sold_comps_rejects_aggregate_only_or_mismatched_results(self):
         data={"count":20,"stats":{"p25":30,"median":40,"currency":"USD"},"items":[]}
         with self.assertRaises(ValueError):
