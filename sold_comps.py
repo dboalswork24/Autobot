@@ -88,13 +88,13 @@ def get_cached(query, db_path, cache_days=30):
 
 
 def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
-                      max_daily_lookups=2, session=requests):
+                      max_daily_lookups=2, cache_days=30, session=requests):
     if not api_key:
         raise ValueError("SOLDCOMPS_API_KEY is not configured")
     query = normalize_query(query)
     if not query:
         return None
-    cached = get_cached(query, db_path)
+    cached = get_cached(query, db_path, cache_days=cache_days)
     if cached is not None:
         return cached
 
