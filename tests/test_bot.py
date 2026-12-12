@@ -187,5 +187,24 @@ class LocalPickupTests(unittest.TestCase):
         self.assertIsNone(report["conservative_profit"])
         self.assertIn("NEEDS RESEARCH",report["verdict"])
 
+    def test_manual_research_discord_report_includes_purchase_and_resale_costs(self):
+        from types import SimpleNamespace
+        report={"title":"Test product","url":"https://example.com/product","source":"Other",
+                "purchase_price":20,"condition":"new","verdict":"BUY CANDIDATE",
+                "sold_status":"Retrieved eBay completed-sale records from SoldComps.io",
+                "sold_comp_count":8,"sold_p25":40,"sold_median":45,"verified":True,
+                "conservative_profit":{"net_profit":8,"marketplace_fee":5.84,
+                    "purchase_tax":1.4,"inbound_shipping":2,"outbound_shipping":7,"packing_cost":1},
+                "median_profit":{"net_profit":12},"active_status":"Current eBay asking prices",
+                "active_count":2,"active_items":[],"minimum_profit":15}
+        response=SimpleNamespace(raise_for_status=lambda:None)
+        with patch("bot.requests.post",return_value=response) as post:
+            bot.send_manual_research_discord("https://discord.example/webhook",report)
+        fields=post.call_args.kwargs["json"]["embeds"][0]["fields"]
+        names={field["name"] for field in fields}
+        self.assertIn("Purchase tax",names)
+        self.assertIn("Inbound shipping",names)
+        self.assertIn("Estimated selling fee",names)
+
 if __name__ == "__main__":
     unittest.main()
