@@ -51,7 +51,7 @@ python -m unittest discover -s tests -v
 
 The **Local Pickup Deal Checker** workflow compares local in-person resale with eBay resale for a multi-item lot. It calculates a conservative 25th-percentile sale value per item, item counts, source counts, channel-specific estimated fees/costs, estimated profit at the asking price, and a maximum offer that preserves the configured profit target plus a 10% risk reserve. Facebook local pickup defaults to no platform fee only when the buyer pays you directly in person without Meta checkout; confirm the current terms for your account. The eBay default uses a 13.6% fee plus $0.40 per individually sold order, with editable shipping and packing assumptions.
 
-Run it from **Actions → Local Pickup Deal Checker → Run workflow** by supplying the HTTPS listing URL, total lot asking price, and a JSON array of items. For the normal link-submission workflow, Autobot can also commit a researched deal file to `local-pickup-deals/active.json`; that file update automatically starts the checker and sends the report to Discord. Each item must contain a title and `sold_prices_by_source`, a mapping of independent source names to arrays of completed-sale prices. The checker requires at least five observations from at least two named sources before treating that item's P25 as multi-source verified. It never treats asking prices, active listings, guide estimates, or missing data as completed sales. Items without sufficient observations are excluded from verified gross and clearly flagged; the report does not claim the lot is profitable when evidence is missing. Facebook Marketplace is not scraped and no login protections are bypassed.
+Run it from **Actions → Local Pickup Deal Checker → Run workflow** by supplying the HTTPS listing URL, total lot asking price, and a JSON array of items. For the normal link-submission workflow, Autobot can also commit a researched deal file to `local-pickup-deals/active.json`; that file update automatically starts the checker and sends the report to Discord. Each item must contain a title and `sold_sales`, a list of individually traceable records with `marketplace`, `price`, `sold_at`, and an HTTPS `sale_url`. Supported marketplace names are `ebay`, `mercari`, `whatnot`, and `facebook_marketplace`. The checker requires at least five distinct completed-sale records across at least two supported marketplaces before treating that item's P25 as multi-marketplace verified. It deduplicates identical sale URLs. PriceCharting and SoldComps are aggregators, not independent marketplaces; GameStop is a retail reference, not a completed-sale marketplace. None count toward the two-marketplace threshold. Items without sufficient observations are excluded from verified gross and clearly flagged; the report does not claim the lot is profitable when evidence is missing. Facebook Marketplace is not scraped and no login protections are bypassed.
 
 Example item JSON:
 
@@ -59,10 +59,13 @@ Example item JSON:
 [
   {
     "title": "Example PS3 game complete in box",
-    "sold_prices_by_source": {
-      "eBay completed sales": [12.00, 13.50, 14.00],
-      "Independent completed-sale database": [11.99, 13.00]
-    }
+    "sold_sales": [
+      {"marketplace": "ebay", "price": 12.00, "sold_at": "2026-12-01", "sale_url": "https://www.ebay.com/itm/example1"},
+      {"marketplace": "ebay", "price": 13.50, "sold_at": "2026-12-02", "sale_url": "https://www.ebay.com/itm/example2"},
+      {"marketplace": "ebay", "price": 14.00, "sold_at": "2026-12-03", "sale_url": "https://www.ebay.com/itm/example3"},
+      {"marketplace": "mercari", "price": 11.99, "sold_at": "2026-12-04", "sale_url": "https://www.mercari.com/us/item/example4"},
+      {"marketplace": "mercari", "price": 13.00, "sold_at": "2026-12-05", "sale_url": "https://www.mercari.com/us/item/example5"}
+    ]
   }
 ]
 ```
