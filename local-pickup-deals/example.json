@@ -1,0 +1,19 @@
+{
+  "listing_url": "https://www.facebook.com/marketplace/item/REPLACE_WITH_LISTING_ID",
+  "purchase_price": 0,
+  "target_profit": 15,
+  "local_cost_per_item": 0,
+  "ebay_shipping_per_item": 7,
+  "packing_per_item": 1,
+  "minimum_sales": 5,
+  "minimum_sources": 2,
+  "items": [
+    {
+      "title": "Example item and exact edition/condition",
+      "sold_prices_by_source": {
+        "eBay completed sales": [],
+        "Other completed-sale source": []
+      }
+    }
+  ]
+}
