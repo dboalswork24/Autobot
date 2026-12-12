@@ -1,0 +1,37 @@
+name: Free Amazon Deal Feed Scanner
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/30 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: amazon-deal-feed-scanner
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install requests
+      - name: Restore Amazon feed deduplication state
+        uses: actions/cache@v4
+        with:
+          path: amazon_seen.json
+          key: amazon-feed-seen-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            amazon-feed-seen-${{ runner.os }}-
+      - name: Test Amazon feed parser
+        run: python -m unittest tests.test_amazon_deals -v
+      - name: Scan free public deal feed and alert Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python amazon_deals.py
