@@ -1,6 +1,7 @@
 """SoldComps.io client and SQLite queue/cache for conservative eBay sold-price checks."""
 import hashlib
 import json
+import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
@@ -39,6 +40,48 @@ def normalize_query(title):
     words = [w for w in words if w and w.lower().strip(".,:;()[]") not in ignored]
     return " ".join(words)[:180].strip()
 
+
+def _tokens(value):
+    return set(re.findall(r"[a-z0-9]+", (value or "").casefold()))
+
+def validate_sold_comp_response(data, query, minimum_sales=5):
+    """Reject aggregate summaries unless returned examples support this product match."""
+    if not isinstance(data, dict) or not isinstance(data.get("stats"), dict):
+        raise ValueError("Sold comps response is missing statistics")
+    stats=data["stats"]
+    if stats.get("currency") != "USD":
+        raise ValueError("Sold comps response was not in USD")
+    count=int(data.get("count",0) or 0)
+    items=data.get("items")
+    if not isinstance(items,list):
+        raise ValueError("Sold comps response is missing item-level sales")
+    generic={"used","tested","working","condition","excellent","good","fair","oem","genuine","original",
+             "authentic","controller","controllers","calculator","calculators","bundle","lot","wireless",
+             "black","white","with","for","the","and","new","preowned","pre"}
+    query_tokens=_tokens(normalize_query(query))-generic
+    numeric={t for t in query_tokens if t.isdigit()}
+    required={t for t in query_tokens if len(t)>=2}
+    valid=[]
+    for item in items:
+        if not isinstance(item,dict) or item.get("flags") not in ([],None): continue
+        title_tokens=_tokens(item.get("title",""))
+        if numeric and not numeric.issubset(title_tokens): continue
+        overlap=len(required & title_tokens)/max(1,len(required))
+        if required and overlap < 0.70: continue
+        condition=(item.get("condition") or "").casefold()
+        if not any(term in condition for term in ("used","pre-owned","pre owned")): continue
+        price=item.get("sold_price") or {}
+        if price.get("currency")!="USD": continue
+        try:
+            if float(price.get("value",0))<=0: continue
+        except (TypeError,ValueError): continue
+        if item.get("best_offer_price_known") is False: continue
+        valid.append(item)
+    if count < minimum_sales or len(valid) < minimum_sales:
+        raise ValueError(f"Insufficient item-level matches: {len(valid)} clean examples, {count} total matching sales; need {minimum_sales}")
+    if not stats.get("p25") or not stats.get("median"):
+        raise ValueError("Sold comps response has no usable conservative price statistics")
+    return {**data,"validated_items":valid,"validated_count":len(valid)}
 
 def query_key(query):
     return hashlib.sha256(query.casefold().encode("utf-8")).hexdigest()
@@ -118,10 +161,9 @@ def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
     )
     response.raise_for_status()
     data = response.json()
+    # Cache only a structurally valid response with item-level support.
+    validate_sold_comp_response(data, query, minimum_sales=1)
     stats = data.get("stats") or {}
-    if stats.get("currency") != "USD":
-        raise ValueError("Sold comps response was not in USD")
-    # Cache only a well-formed response; failed requests do not consume our local budget.
     if "count" not in data or not isinstance(stats, dict):
         raise ValueError("Sold comps response is missing sales statistics")
     now = datetime.now(timezone.utc).isoformat()
