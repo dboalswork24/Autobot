@@ -243,6 +243,8 @@ def analyze_manual_product(args,cfg,db,sold_lookup=None,active_lookup=None):
         "fixed_fee":float(getattr(args,"fixed_fee",.40)),
         "purchase_tax":float(getattr(args,"purchase_tax",0)),
     }
+    destination_zip=str(getattr(args,"destination_zip",os.getenv("DESTINATION_ZIP","34946"))).strip()
+    shipping_status=str(getattr(args,"inbound_shipping_status","NOT AVAILABLE — retailer did not expose a ZIP-specific checkout quote"))
     conservative=calculate_profit(resale_price=p25,**common) if verified else None
     typical=calculate_profit(resale_price=median,**common) if verified else None
 
@@ -261,6 +263,8 @@ def analyze_manual_product(args,cfg,db,sold_lookup=None,active_lookup=None):
     target=float(cfg["min_net_profit"])
     if not verified:
         verdict="NEEDS RESEARCH — not enough clean sold matches"
+    elif shipping_status.startswith(("NOT AVAILABLE","PAGE METADATA")):
+        verdict=f"NEEDS SHIPPING CONFIRMATION — verify delivery cost to ZIP {destination_zip}"
     elif conservative["net_profit"]>=target:
         verdict="BUY CANDIDATE — conservative sold-price estimate clears target"
     else:
@@ -275,6 +279,8 @@ def analyze_manual_product(args,cfg,db,sold_lookup=None,active_lookup=None):
         "conservative_profit":conservative,"median_profit":typical,
         "active_status":active_status,"active_count":active["count"],
         "active_items":active["items"],"minimum_profit":target,
+        "destination_zip":destination_zip,"inbound_shipping_status":shipping_status,
+        "purchase_tax_rate":float(getattr(args,"purchase_tax_rate",0)),
         "verdict":verdict,
     }
 
@@ -288,7 +294,11 @@ def send_manual_research_discord(webhook,report):
         {"name":"DECISION","value":report["verdict"],"inline":False},
         {"name":"SOLD DATA","value":report["sold_status"][:1024],"inline":False},
         {"name":"Clean matching sold records","value":str(report["sold_comp_count"]),"inline":True},
+        {"name":"Delivery destination","value":report.get("destination_zip","Not set"),"inline":True},
+        {"name":"Inbound shipping to destination","value":report.get("inbound_shipping_status","Not verified")[:1024],"inline":False},
     ]
+    if report.get("purchase_tax_rate",0)>0:
+        fields.append({"name":"Purchase tax rate","value":f"{report['purchase_tax_rate']*100:.1f}% planning estimate","inline":True})
     if report["verified"]:
         low=report["conservative_profit"]
         med=report["median_profit"]
@@ -468,6 +478,9 @@ def main():
     p.add_argument("--title",default=""); p.add_argument("--url",default="")
     for arg,default in (("purchase-price",0),("resale-price",0),("inbound-shipping",0),("outbound-shipping",0),("packing-cost",1),("fee-rate",.136),("fixed-fee",.40),("purchase-tax",0)):
         p.add_argument("--"+arg,type=float,default=default)
+    p.add_argument("--destination-zip",default=os.getenv("DESTINATION_ZIP","34946"))
+    p.add_argument("--inbound-shipping-status",default="NOT AVAILABLE — retailer did not expose a ZIP-specific checkout quote")
+    p.add_argument("--purchase-tax-rate",type=float,default=0)
     a=p.parse_args()
     # Map CLI names to Python attributes.
     a.purchase_price=a.purchase_price; a.resale_price=a.resale_price
