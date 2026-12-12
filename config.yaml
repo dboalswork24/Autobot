@@ -5,6 +5,8 @@ min_net_profit: 15
 selling_fee_rate: 0.136
 fixed_fee: 0.40
 packing_cost: 1.00
+# Set typical purchase sales tax (0.07 = 7%); leave zero if not applicable.
+purchase_tax_rate: 0.00
 marketplace_id: EBAY_US
 item_location_country: US
 results_per_target: 100
