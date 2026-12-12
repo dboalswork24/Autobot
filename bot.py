@@ -87,6 +87,7 @@ def send_discord(url,deals):
         for d in batch:
             embeds.append({"title":f"[{d['source']}] {d['title'][:180]}","url":d.get("url") or None,
               "color":3066993 if d["net_profit"]>=10 else 15105570,"fields":[
+              {"name":"PRICE VERIFICATION","value":d.get("price_verification","UNVERIFIED ESTIMATE"),"inline":false},
               {"name":"Buy + inbound","value":f"${d['landed_cost']:.2f}","inline":True},
               {"name":"Expected resale","value":f"${d['resale_price']:.2f}","inline":True},
               {"name":"Estimated net","value":f"${d['net_profit']:.2f} ({d['roi']:.1f}% ROI)","inline":True},
