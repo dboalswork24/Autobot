@@ -164,7 +164,7 @@ class LocalPickupTests(unittest.TestCase):
         def active_lookup(*args,**kwargs):
             return {"count":2,"items":[{"title":"Same watch","price":99.99,"shipping":0,
                                          "url":"https://www.ebay.com/itm/1"}]}
-        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ,{"SOLDCOMPS_API_KEY":"test-key"}):
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ,{"SOLDCOMPS_API_KEY":"test-key","EBAY_CLIENT_ID":"id","EBAY_CLIENT_SECRET":"secret"}), patch("bot.ebay_token",return_value="fake"):
             report=bot.analyze_manual_product(args,self.cfg,os.path.join(td,"db.sqlite"),
                 sold_lookup=sold_lookup,active_lookup=active_lookup)
         self.assertTrue(report["verified"])
