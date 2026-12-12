@@ -2,6 +2,13 @@ name: eBay Flip Scanner
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "bot.py"
+      - "config.yaml"
+      - "requirements.txt"
+      - ".github/workflows/flip_bot.yml"
   schedule:
     - cron: "*/30 * * * *"
 
