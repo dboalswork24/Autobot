@@ -46,3 +46,25 @@ There is no daily alert cap. Discord messages are batched to at most 10 embeds p
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
+
+## Local pickup bundle checker
+
+The **Local Pickup Deal Checker** workflow compares local in-person resale with eBay resale for a multi-item lot. It calculates a conservative 25th-percentile sale value per item, item counts, source counts, channel-specific estimated fees/costs, estimated profit at the asking price, and a maximum offer that preserves the configured profit target plus a 10% risk reserve. Facebook local pickup defaults to no platform fee only when the buyer pays you directly in person without Meta checkout; confirm the current terms for your account. The eBay default uses a 13.6% fee plus $0.40 per individually sold order, with editable shipping and packing assumptions.
+
+Run it from **Actions → Local Pickup Deal Checker → Run workflow**. Supply the HTTPS listing URL, total lot asking price, and a JSON array of items. Each item must contain a title and `sold_prices_by_source`, a mapping of independent source names to arrays of completed-sale prices. The checker requires at least five observations from at least two named sources before treating that item's P25 as multi-source verified. It never treats asking prices, active listings, guide estimates, or missing data as completed sales. Items without sufficient observations are excluded from verified gross and clearly flagged; the report does not claim the lot is profitable when evidence is missing. Facebook Marketplace is not scraped and no login protections are bypassed.
+
+Example item JSON:
+
+```json
+[
+  {
+    "title": "Example PS3 game complete in box",
+    "sold_prices_by_source": {
+      "eBay completed sales": [12.00, 13.50, 14.00],
+      "Independent completed-sale database": [11.99, 13.00]
+    }
+  }
+]
+```
+
+The source names are recorded in the Discord report. Enter only genuine completed-sale observations, and keep a record of the source and matching edition/condition. This is a screening tool, not a guarantee of sale price or profit.
