@@ -157,7 +157,8 @@ class LocalPickupTests(unittest.TestCase):
         from argparse import Namespace
         args=Namespace(title="Invicta Pro Diver 36973",url="https://www.samsclub.com/item",
             source="Sam's Club",condition="new",purchase_price=98,inbound_shipping=0,
-            purchase_tax=6.86,outbound_shipping=7,packing_cost=1,fee_rate=.136,fixed_fee=.40)
+            purchase_tax=6.86,outbound_shipping=7,packing_cost=1,fee_rate=.136,fixed_fee=.40,
+            destination_zip="34946",inbound_shipping_status="CONFIRMED — test shipping amount")
         comps={"validated_count":8,"provider_count":20,"window_days":90,
                "stats":{"p25":50,"median":60}}
         def sold_lookup(*args,**kwargs): return comps
@@ -172,6 +173,23 @@ class LocalPickupTests(unittest.TestCase):
         self.assertEqual(report["active_count"],2)
         self.assertEqual(report["verdict"],"PASS — conservative sold-price estimate is below target")
         self.assertLess(report["conservative_profit"]["net_profit"],0)
+
+    def test_manual_product_research_requires_zip_shipping_quote_before_buy_verdict(self):
+        from argparse import Namespace
+        args=Namespace(title="Test item",url="https://www.samsclub.com/item",
+            source="Sam's Club",condition="new",purchase_price=50,inbound_shipping=0,
+            purchase_tax=3.50,outbound_shipping=7,packing_cost=1,fee_rate=.136,fixed_fee=.40,
+            destination_zip="34946",
+            inbound_shipping_status="NOT AVAILABLE — no ZIP-specific checkout quote")
+        comps={"validated_count":8,"provider_count":8,"window_days":90,
+               "stats":{"p25":100,"median":110}}
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ,{"SOLDCOMPS_API_KEY":"test-key"}):
+            report=bot.analyze_manual_product(args,{"min_net_profit":15,"sold_comps":{"minimum_sales":5}},
+                os.path.join(td,"db.sqlite"),sold_lookup=lambda *a,**k:comps,
+                active_lookup=lambda *a,**k:{"count":0,"items":[]})
+        self.assertIn("NEEDS SHIPPING QUOTE",report["verdict"])
+        self.assertEqual(report["destination_zip"],"34946")
+        self.assertEqual(report["conservative_profit"]["purchase_tax"],3.50)
 
     def test_manual_product_research_refuses_to_invent_resale_value(self):
         from argparse import Namespace
