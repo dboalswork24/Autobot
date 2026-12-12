@@ -83,6 +83,15 @@ def validate_sold_comp_response(data, query, minimum_sales=5):
         raise ValueError("Sold comps response has no usable conservative price statistics")
     return {**data,"validated_items":valid,"validated_count":len(valid)}
 
+def daily_usage(db_path):
+    """Return the number of new sold-comparable API lookups used today (UTC)."""
+    today=datetime.now(timezone.utc).date().isoformat()
+    init_storage(db_path)
+    with sqlite3.connect(db_path) as conn:
+        row=conn.execute("SELECT lookups FROM sold_comp_usage WHERE usage_date=?",(today,)).fetchone()
+    return int(row[0]) if row else 0
+
+
 def query_key(query):
     return hashlib.sha256(query.casefold().encode("utf-8")).hexdigest()
 
