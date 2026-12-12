@@ -298,6 +298,8 @@ def send_manual_research_discord(webhook,report):
             {"name":"Estimated net at conservative resale","value":f"${low['net_profit']:.2f}","inline":True},
             {"name":"Estimated net at sold median","value":f"${med['net_profit']:.2f}","inline":True},
             {"name":"Estimated selling fee","value":f"${low['marketplace_fee']:.2f}","inline":True},
+            {"name":"Purchase tax","value":f"${low['purchase_tax']:.2f}","inline":True},
+            {"name":"Inbound shipping","value":f"${low['inbound_shipping']:.2f}","inline":True},
             {"name":"Outbound shipping + packing","value":f"${low['outbound_shipping']+low['packing_cost']:.2f}","inline":True},
         ])
     fields.append({"name":"ACTIVE EBAY LISTINGS","value":report["active_status"][:1024],"inline":False})
