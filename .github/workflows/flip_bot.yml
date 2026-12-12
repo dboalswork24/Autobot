@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "bot.py"
+      - "sold_comps.py"
       - "config.yaml"
       - "requirements.txt"
       - ".github/workflows/flip_bot.yml"
@@ -43,5 +44,6 @@ jobs:
         env:
           EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
           EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
+          SOLDCOMPS_API_KEY: ${{ secrets.SOLDCOMPS_API_KEY }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: python bot.py
