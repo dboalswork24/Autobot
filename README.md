@@ -18,8 +18,9 @@ Required:
 Optional for automated eBay scans:
 - `EBAY_CLIENT_ID`
 - `EBAY_CLIENT_SECRET`
+- `SOLDCOMPS_API_KEY` — free SoldComps.io key for recent eBay sold-sale comparisons.
 
-Never commit credentials or webhook URLs.
+Never commit credentials or webhook URLs. Add `SOLDCOMPS_API_KEY` as a GitHub Actions repository secret; do not put it in code or share it in chat.
 
 ## Submit a product for resale analysis
 
@@ -33,7 +34,7 @@ Estimated net = resale − purchase − inbound shipping − outbound shipping �
 
 ROI = estimated net / (purchase + inbound shipping) × 100.
 
-Fee defaults are planning estimates, not universal or guaranteed fees. Verify sold comparables, condition, authenticity, actual marketplace/category fees, taxes, shipping, platform resale restrictions and return risk before buying. The config resale prices are illustrative, not live sold-price data. No purchase is ever made automatically; you approve every buy yourself.
+Fee defaults are planning estimates, not universal or guaranteed fees. Verify sold comparables, condition, authenticity, actual marketplace/category fees, taxes, shipping, platform resale restrictions and return risk before buying. When `SOLDCOMPS_API_KEY` is configured, eBay candidates are checked against recent completed sales from SoldComps.io (last 90 days). Autobot uses the 25th-percentile sold price as a conservative resale estimate, requires at least five matching sales, caches queries for 30 days, and performs at most two new sold-comp lookups per UTC day to protect the free monthly credit allowance. Candidates without enough matching sales are not alerted. SoldComps.io is an independent third-party data provider, not affiliated with eBay. Without the key, eBay scanning falls back to the older illustrative config resale assumptions. No purchase is ever made automatically; you approve every buy yourself.
 
 ## Alerts
 
