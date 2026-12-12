@@ -1,0 +1,27 @@
+name: Register Discord research command
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  register-command:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Register /research in the selected server
+        env:
+          APP_ID: ${{ secrets.DISCORD_APPLICATION_ID }}
+          BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          GUILD_ID: ${{ secrets.DISCORD_GUILD_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$APP_ID" ] || [ -z "$BOT_TOKEN" ] || [ -z "$GUILD_ID" ]; then
+            echo "Missing one or more repository secrets: DISCORD_APPLICATION_ID, DISCORD_BOT_TOKEN, DISCORD_GUILD_ID"
+            exit 1
+          fi
+          curl --fail-with-body -sS -X PUT "https://discord.com/api/v10/applications/$APP_ID/guilds/$GUILD_ID/commands" \
+            -H "Authorization: Bot $BOT_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '[{"name":"research","description":"Research a product link for resale","options":[{"type":3,"name":"url","description":"Product page URL","required":true},{"type":10,"name":"price","description":"What you pay, if page price cannot be read","required":false},{"type":3,"name":"condition","description":"Product condition","required":false,"choices":[{"name":"New","value":"new"},{"name":"Used","value":"used"}]},{"type":10,"name":"shipping","description":"Checkout shipping to your ZIP if the product page does not show it","required":false}]}]'
