@@ -53,6 +53,14 @@ class AutobotTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             path=os.path.join(td,"deals.db"); d={"source":"Local","title":"Item","purchase_price":5,"resale_price":20,"net_profit":10}
             self.assertFalse(bot.seen_deal("abc",path)); self.assertTrue(bot.record_deal("abc",d,path)); self.assertTrue(bot.seen_deal("abc",path))
+    def test_ebay_scan_status_sends_discord_heartbeat(self):
+        response=Namespace(raise_for_status=lambda:None)
+        with patch("bot.requests.post",return_value=response) as post:
+            bot.send_ebay_scan_status("https://discord.example/webhook",200,21,0,0,2)
+        self.assertIn("eBay scan completed",post.call_args.kwargs["json"]["content"])
+        self.assertIn("21",post.call_args.kwargs["json"]["content"])
+        self.assertEqual(post.call_args.kwargs["headers"]["User-Agent"],"Autobot-Resale-Assistant/2.1")
+
     def test_failed_discord_send_does_not_record_deal(self):
         a=Namespace(title="Controller",url="https://example.com/item",source="Facebook Marketplace",purchase_price=5,resale_price=40,inbound_shipping=0,outbound_shipping=7,packing_cost=1,fee_rate=.136,fixed_fee=.4)
         with tempfile.TemporaryDirectory() as td, patch.dict(os.environ,{"DISCORD_WEBHOOK_URL":"https://discord.com/api/webhooks/fake"}), patch("bot.send_discord",side_effect=RuntimeError("failed")):
