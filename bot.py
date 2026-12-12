@@ -185,12 +185,12 @@ def run_ebay(cfg,db):
     cid=os.getenv("EBAY_CLIENT_ID","").strip(); secret=os.getenv("EBAY_CLIENT_SECRET","").strip()
     if not cid or not secret:
         log.warning("eBay scan skipped: API credentials not configured. Local deal intake remains available."); return 0
-    init_db(db); token=ebay_token(cid,secret); found=[]; checked=set()
+    init_db(db); token=ebay_token(cid,secret); found=[]; checked=set(); scanned_count=0
     comps_key=os.getenv("SOLDCOMPS_API_KEY","").strip()
     if not comps_key:
         log.warning("SOLDCOMPS_API_KEY is not configured; using legacy resale assumptions. Add the GitHub secret to enable sold-price checks.")
         for t in cfg["targets"]:
-            items=ebay_search(token,t["query"],cfg); log.info("Scanned %s: %d listings",t["name"],len(items))
+            items=ebay_search(token,t["query"],cfg); scanned_count+=len(items); log.info("Scanned %s: %d listings",t["name"],len(items))
             for item in items:
                 iid=str(item.get("itemId","")).strip()
                 if not iid or iid in checked or is_seen(iid,db): continue
@@ -202,7 +202,7 @@ def run_ebay(cfg,db):
             send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),found)
             mark_seen([d["item_id"] for d in found],db)
         else:
-            send_ebay_scan_status(os.getenv("DISCORD_WEBHOOK_URL","").strip(),sum(len(ebay_search(token,t["query"],cfg)) for t in []),0,0,0,0)
+            send_ebay_scan_status(os.getenv("DISCORD_WEBHOOK_URL","").strip(),scanned_count,0,0,0,0)
         log.info("eBay scan complete; sent %d legacy-estimate alerts; no daily cap",len(found)); return 0
 
     sold_comps.init_storage(db)
@@ -275,9 +275,8 @@ def run_ebay(cfg,db):
     else:
         remaining=len(sold_comps.queued_items(db))
         send_ebay_scan_status(os.getenv("DISCORD_WEBHOOK_URL","").strip(),
-            sum(1 for _ in checked),remaining,processed,
-            sold_comps.daily_usage(db,max_daily) if hasattr(sold_comps,"daily_usage") else max_daily,
-            max_daily)
+            scanned_count,remaining,processed,
+            sold_comps.daily_usage(db),max_daily)
     log.info("eBay sold-comps scan complete; processed %d queued candidates, sent %d qualified alerts; max %d new sold lookups/day",
         processed,alerted,max_daily)
     return 0
