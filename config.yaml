@@ -1,8 +1,7 @@
-# Conservative starter screen for a $0-$100 budget.
-# Resale and shipping values are illustrative estimates, NOT live sold comps.
+# Beginner resale screening settings. Resale values are illustrative estimates, not live sold comps.
 buy_in_min: 1
 buy_in_max: 30
-min_net_profit: 8
+min_net_profit: 15
 selling_fee_rate: 0.136
 fixed_fee: 0.40
 packing_cost: 1.00
@@ -10,24 +9,25 @@ marketplace_id: EBAY_US
 item_location_country: US
 results_per_target: 100
 
+# These resale values are rough screening assumptions. Verify recent sold comps manually.
 targets:
   - name: Used video game controllers
     query: "used tested Xbox PlayStation Nintendo controller"
-    resale: 35
+    resale: 45
     ship_out: 7
   - name: Graphing calculators
     query: "used Texas Instruments TI 84 calculator tested"
-    resale: 55
+    resale: 65
     ship_out: 8
   - name: Video game bundles
     query: "used video game lot bundle tested"
-    resale: 40
+    resale: 50
     ship_out: 8
   - name: Branded hand tool lots
     query: "used Craftsman GearWrench socket ratchet tool lot"
-    resale: 45
+    resale: 55
     ship_out: 9
   - name: Small electronics accessories
     query: "used OEM electronics accessories tested bundle"
-    resale: 30
+    resale: 40
     ship_out: 6
