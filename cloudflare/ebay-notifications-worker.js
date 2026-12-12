@@ -73,8 +73,8 @@ async function verifyEbayNotification(rawBody, signatureHeader, env) {
   // eBay's SDK formats the returned public-key body as PEM before verification.
   // The Notification API may return the PEM header/body/footer without line breaks.
   const pemKey = keyData.key
-    .replace("-----BEGIN PUBLIC KEY-----", "-----BEGIN PUBLIC KEY-----\\n")
-    .replace("-----END PUBLIC KEY-----", "\\n-----END PUBLIC KEY-----");
+    .replace("-----BEGIN PUBLIC KEY-----", "-----BEGIN PUBLIC KEY-----\n")
+    .replace("-----END PUBLIC KEY-----", "\n-----END PUBLIC KEY-----");
   const verifier = createVerify("ssl3-sha1");
   const message = JSON.parse(rawBody);
   verifier.update(JSON.stringify(message));
