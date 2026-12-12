@@ -1,48 +1,33 @@
-# Estimates are starting assumptions, not guaranteed resale values.
-# Validate recent SOLD listings and your actual shipping/fees before purchasing.
-buy_in_min: 100
-buy_in_max: 350
-min_net_profit: 50
-selling_fee_rate: 0.1325
-fixed_fee: 0.30
+# Conservative starter screen for a $0-$100 budget.
+# Resale and shipping values are illustrative estimates, NOT live sold comps.
+buy_in_min: 1
+buy_in_max: 30
+min_net_profit: 8
+selling_fee_rate: 0.136
+fixed_fee: 0.40
+packing_cost: 1.00
 marketplace_id: EBAY_US
 item_location_country: US
-results_per_target: 50
+results_per_target: 100
 
 targets:
-  - name: PS5 Bundle Lot
-    query: "PS5 console bundle games controllers"
-    resale: 460
-    ship_out: 24
-  - name: PS5 Disc Console
-    query: "PlayStation 5 Disc Console"
-    resale: 420
-    ship_out: 22
-  - name: Nintendo Switch OLED
-    query: "Nintendo Switch OLED"
-    resale: 295
-    ship_out: 14
-  - name: Milwaukee M18 Multi-Tool Lot
-    query: "Milwaukee M18 Fuel combo kit lot batteries"
-    resale: 410
-    ship_out: 22
-  - name: DeWalt 20V XR Kit
-    query: "DeWalt 20V MAX XR Brushless Combo Kit"
-    resale: 340
-    ship_out: 20
-  - name: Autel OBD2 Scanner
-    query: "Autel MaxiCOM MK808"
-    resale: 410
-    ship_out: 15
-  - name: Cobb Accessport V3
-    query: "Cobb Accessport V3 unmarried"
-    resale: 460
-    ship_out: 12
-  - name: Jordan 4 Retro
-    query: "Air Jordan 4 Retro"
-    resale: 340
-    ship_out: 16
-  - name: Pokemon Booster Box
-    query: "Pokemon Booster Box factory sealed"
-    resale: 290
-    ship_out: 10
+  - name: Used video game controllers
+    query: "used tested Xbox PlayStation Nintendo controller"
+    resale: 35
+    ship_out: 7
+  - name: Graphing calculators
+    query: "used Texas Instruments TI 84 calculator tested"
+    resale: 55
+    ship_out: 8
+  - name: Video game bundles
+    query: "used video game lot bundle tested"
+    resale: 40
+    ship_out: 8
+  - name: Branded hand tool lots
+    query: "used Craftsman GearWrench socket ratchet tool lot"
+    resale: 45
+    ship_out: 9
+  - name: Small electronics accessories
+    query: "used OEM electronics accessories tested bundle"
+    resale: 30
+    ship_out: 6
