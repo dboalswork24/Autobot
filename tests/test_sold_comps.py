@@ -100,7 +100,8 @@ class SoldCompsTests(unittest.TestCase):
         data = sold_comps.lookup_sold_comps(
             "Used Xbox controller", "test-key", self.db, session=session
         )
-        self.assertEqual(data["stats"]["p25"], 32)
+        self.assertEqual(data["stats"]["p25"], 40)
+        self.assertEqual(data["validated_count"], 8)
         self.assertEqual(sold_comps.get_cached("Xbox controller", self.db)["count"], 8)
         self.assertEqual(session.get.call_args.kwargs["params"]["limit"], 10)
 
