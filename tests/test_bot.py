@@ -187,7 +187,7 @@ class LocalPickupTests(unittest.TestCase):
             report=bot.analyze_manual_product(args,{"min_net_profit":15,"sold_comps":{"minimum_sales":5}},
                 os.path.join(td,"db.sqlite"),sold_lookup=lambda *a,**k:comps,
                 active_lookup=lambda *a,**k:{"count":0,"items":[]})
-        self.assertIn("NEEDS SHIPPING QUOTE",report["verdict"])
+        self.assertIn("NEEDS SHIPPING CONFIRMATION",report["verdict"])
         self.assertEqual(report["destination_zip"],"34946")
         self.assertEqual(report["conservative_profit"]["purchase_tax"],3.50)
 
