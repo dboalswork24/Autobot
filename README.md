@@ -22,19 +22,21 @@ Optional for automated eBay scans:
 
 Never commit credentials or webhook URLs. Add `SOLDCOMPS_API_KEY` as a GitHub Actions repository secret; do not put it in code or share it in chat.
 
-## Submit a product for resale analysis
+## Submit a product for automated resale research
 
-Open **Actions → Submit Local Resale Deal → Run workflow**. Select Amazon, Facebook Marketplace, Local pickup, or Other. Enter the product title, HTTPS listing URL, purchase price, conservative expected resale price on your intended selling platform, and shipping/packing costs. For Amazon-to-you shipping, enter the inbound shipping amount; use zero if free. Adjust the fee rate and fixed fee to the platform where you expect to resell. The alert is sent to Discord; duplicate source+URL submissions are suppressed.
+Open **Actions → Manual Product Research → Run workflow**. Enter the source (Sam's Club, Walmart, Costco, Amazon, Facebook Marketplace, local pickup, or Other), exact product title/model, product URL, condition (new or used), and what you will pay. Add inbound shipping and purchase tax if applicable. Set outbound shipping, packing, and the selling-platform fee assumptions. When the workflow finishes, the report is sent to Discord.
 
-For Facebook Marketplace, manually copy the listing URL and enter its details. Autobot does not scrape Facebook. Amazon products also require manual submission at present.
+The research compares the product against recent completed eBay sales through SoldComps.io and, when eBay developer credentials are configured, current eBay asking listings. It uses the 25th-percentile of clean matching sold prices as the conservative resale estimate and calculates estimated net profit at both that price and the sold median. It requires at least five clean matching sales before issuing a BUY CANDIDATE or PASS verdict. If there are fewer matches, it reports NEEDS RESEARCH rather than inventing a resale value. New and used searches have separate 30-day caches.
+
+**Important source distinction:** completed-sale records are evidence of what buyers paid; active eBay listings are asking prices only. This workflow currently verifies completed sales on eBay, not across every marketplace. It does not scrape Facebook Marketplace, Amazon, Walmart, Sam's Club, or Costco. Other marketplace completed-sale records can be added later only from traceable, permitted data sources. The original **Submit Local Resale Deal** workflow remains available for a manual resale-price estimate, but it is explicitly labeled unverified.
 
 ## Calculation
 
-Estimated net = resale − purchase − inbound shipping − outbound shipping − packing − marketplace fee − fixed fee.
+Estimated net = conservative sold resale − purchase − inbound shipping − purchase tax − outbound shipping − packing − estimated marketplace fee − fixed fee.
 
-ROI = estimated net / (purchase + inbound shipping) × 100.
+ROI = estimated net / (purchase + inbound shipping + purchase tax) × 100.
 
-Fee defaults are planning estimates, not universal or guaranteed fees. Purchase tax is included using `purchase_tax_rate` in `config.yaml` (default 0%; set this to your typical rate if applicable). Verify sold comparables, condition, authenticity, actual marketplace/category fees, taxes, shipping, platform resale restrictions and return risk before buying. When `SOLDCOMPS_API_KEY` is configured, eBay candidates are checked against recent completed sales from SoldComps.io (last 90 days). Autobot uses the 25th-percentile sold price as a conservative resale estimate, requires at least five matching sales, caches queries for 30 days, and performs at most two new sold-comp lookups per UTC day to protect the free monthly credit allowance. Candidates without at least five clean, item-level used-sale examples matching the candidate title are not treated as verified or alerted. Aggregate statistics alone are not enough. SoldComps.io is an independent third-party data provider, not affiliated with eBay. Without the key, eBay scanning falls back to the older illustrative config resale assumptions. No purchase is ever made automatically; you approve every buy yourself.
+Fee defaults are planning estimates, not universal or guaranteed fees. Set the fee rate and fixed fee for the marketplace/category where you expect to resell. Verify exact model, condition, authenticity, sold-record match quality, actual marketplace/category fees, taxes, shipping, platform resale restrictions and return risk before buying. The manual research workflow uses the configured SoldComps.io lookup budget (currently at most two new lookups per UTC day, 10 returned records per lookup) and caches results for 30 days. SoldComps.io is an independent third-party eBay sold-data provider, not affiliated with eBay. No purchase is ever made automatically; you approve every buy yourself.
 
 ## Alerts
 
