@@ -45,7 +45,7 @@ def normalize_query(title):
 def _tokens(value):
     return set(re.findall(r"[a-z0-9]+", (value or "").casefold()))
 
-def validate_sold_comp_response(data, query, minimum_sales=5):
+def validate_sold_comp_response(data, query, minimum_sales=5, condition="used"):
     """Validate item-level matches and derive conservative prices from those clean records."""
     if not isinstance(data, dict) or not isinstance(data.get("stats"), dict):
         raise ValueError("Sold comps response is missing statistics")
@@ -76,8 +76,10 @@ def validate_sold_comp_response(data, query, minimum_sales=5):
         overlap = len(required & title_tokens) / max(1, len(required))
         if required and overlap < 0.70:
             continue
-        condition = (item.get("condition") or "").casefold()
-        if not any(term in condition for term in ("used", "pre-owned", "pre owned")):
+        item_condition = (item.get("condition") or "").casefold()
+        if condition == "used" and not any(term in item_condition for term in ("used", "pre-owned", "pre owned")):
+            continue
+        if condition == "new" and not any(term in item_condition for term in ("new", "brand new")):
             continue
         price = item.get("sold_price") or {}
         if price.get("currency") != "USD":
@@ -129,8 +131,8 @@ def daily_usage(db_path):
     return int(row[0]) if row else 0
 
 
-def query_key(query):
-    return hashlib.sha256(query.casefold().encode("utf-8")).hexdigest()
+def query_key(query, condition="used"):
+    return hashlib.sha256((condition.casefold() + "|" + query.casefold()).encode("utf-8")).hexdigest()
 
 
 def enqueue(item_id, payload, db_path):
@@ -157,9 +159,9 @@ def complete(item_id, db_path):
         conn.execute("DELETE FROM sold_comp_queue WHERE item_id=?", (str(item_id),))
 
 
-def get_cached(query, db_path, cache_days=30):
+def get_cached(query, db_path, cache_days=30, condition="used"):
     init_storage(db_path)
-    key = query_key(query)
+    key = query_key(query, condition)
     with sqlite3.connect(db_path) as conn:
         row = conn.execute(
             "SELECT payload_json,cached_at FROM sold_comp_cache WHERE query_key=?",
@@ -177,15 +179,18 @@ def get_cached(query, db_path, cache_days=30):
 
 
 def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
-                      max_daily_lookups=2, cache_days=30, minimum_sales=1, session=requests):
+                      max_daily_lookups=2, cache_days=30, minimum_sales=1,
+                      condition="used", session=requests):
     if not api_key:
         raise ValueError("SOLDCOMPS_API_KEY is not configured")
     query = normalize_query(query)
     if not query:
         return None
-    cached = get_cached(query, db_path, cache_days=cache_days)
+    if condition not in ("new", "used"):
+        raise ValueError("Sold-comp condition must be 'new' or 'used'")
+    cached = get_cached(query, db_path, cache_days=cache_days, condition=condition)
     if cached is not None:
-        return validate_sold_comp_response(cached, query, minimum_sales=minimum_sales)
+        return validate_sold_comp_response(cached, query, minimum_sales=minimum_sales, condition=condition)
 
     init_storage(db_path)
     today = datetime.now(timezone.utc).date().isoformat()
@@ -199,7 +204,7 @@ def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
 
     response = session.get(
         API_URL,
-        params={"q": query, "site": "EBAY_US", "condition": "used",
+        params={"q": query, "site": "EBAY_US", "condition": condition,
                 "days": int(days), "limit": int(limit)},
         headers={"Authorization": f"Bearer {api_key}",
                  "User-Agent": "Autobot-Resale-Assistant/3.0"},
@@ -209,12 +214,12 @@ def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
     data = response.json()
     # Cache only a structurally valid response with item-level support, and
     # return the validated summary (not the raw provider aggregates).
-    validated = validate_sold_comp_response(data, query, minimum_sales=minimum_sales)
+    validated = validate_sold_comp_response(data, query, minimum_sales=minimum_sales, condition=condition)
     stats = data.get("stats") or {}
     if "count" not in data or not isinstance(stats, dict):
         raise ValueError("Sold comps response is missing sales statistics")
     now = datetime.now(timezone.utc).isoformat()
-    key = query_key(query)
+    key = query_key(query, condition)
     with sqlite3.connect(db_path) as conn:
         conn.execute(
             """INSERT OR REPLACE INTO sold_comp_cache
