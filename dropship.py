@@ -50,7 +50,7 @@ def calculate_quote(
     net_profit = round(revenue - total_cost, 2)
     margin = round(net_profit / revenue * 100, 2)
     break_even_revenue = (
-        (landed_supplier_cost + payment_fixed_fee + refund_reserve + ad_cost
+        (landed_supplier_cost + payment_fixed_fee + ad_cost
          + monthly_platform_allocation) / (1 - payment_fee_rate - refund_reserve_rate)
         if payment_fee_rate + refund_reserve_rate < 1 else None
     )
