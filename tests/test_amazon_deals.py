@@ -44,4 +44,12 @@ class AmazonFeedTests(unittest.TestCase):
         deal=amazon_deals.parse_feed(xml)[0]
         self.assertIsNone(deal["price"])
 
+    def test_filter_keeps_only_known_prices_within_buy_cap(self):
+        deals = [{"price": 19.99}, {"price": 30.01}, {"price": None}, {"price": 0}]
+        filtered = amazon_deals.filter_candidates(deals, max_buy_price=30)
+        self.assertEqual([d["price"] for d in filtered], [19.99, 0])
+
+    def test_filter_rejects_negative_prices(self):
+        self.assertEqual(amazon_deals.filter_candidates([{"price": -1}]), [])
+
 if __name__=="__main__": unittest.main()
