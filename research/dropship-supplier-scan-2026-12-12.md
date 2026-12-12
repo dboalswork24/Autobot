@@ -44,7 +44,7 @@ These are reference prices for different branded products, not proof of equivale
 
 The initial Autobot calculator uses planning assumptions of 2.9% + $0.30 payment processing and a 5% refund reserve by default. These are placeholders, not a confirmed Shopify/payment quote. Advertising is currently $0 only because no paid marketing is planned in the initial calculation.
 
-For a $15.99 sale with no customer shipping charge, these assumptions leave approximately $14.23 after estimated payment fee and refund reserve, before supplier cost, supplier shipping, advertising, and software allocation. To preserve at least $5 estimated net profit, supplier item cost plus supplier shipping must therefore be no more than approximately $9.23, assuming no advertising or platform allocation. This is a mathematical ceiling, not a verified supplier quote.
+For a $15.99 sale with no customer shipping charge, these assumptions leave approximately $14.43 after estimated payment fee and refund reserve, before supplier cost, supplier shipping, advertising, and software allocation. To preserve at least $5 estimated net profit, supplier item cost plus supplier shipping must therefore be no more than approximately $9.43, assuming no advertising or platform allocation. This is a mathematical ceiling, not a verified supplier quote.
 
 ## Required manual checks before spending
 
