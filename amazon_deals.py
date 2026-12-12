@@ -96,6 +96,7 @@ def send_scan_status(total_candidates, new_candidates, webhook=WEBHOOK):
         timeout=20,
     )
     response.raise_for_status()
+    logging.info("Discord scan-status notification delivered successfully")
 
 
 def send_alerts(deals):
@@ -120,6 +121,7 @@ def send_alerts(deals):
         r=requests.post(WEBHOOK,json={"content":f"Autobot Amazon candidates passed the known-price / ${MAX_BUY_PRICE:.0f} buy-cap screen — manual review required; no purchases are made.\n" "The feed does not include verified resale comps; confirm sold prices before buying.","embeds":embeds},
                         headers={"User-Agent":"Autobot-Resale-Assistant/2.0"},timeout=20)
         r.raise_for_status()
+        logging.info("Discord deal alert batch delivered successfully (%d deals)", len(embeds))
 
 def main():
     seen=load_seen()
