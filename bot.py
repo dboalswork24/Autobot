@@ -156,7 +156,9 @@ def run_ebay(cfg,db):
                 iid=str(item.get("itemId","")).strip()
                 if not iid or iid in checked or is_seen(iid,db): continue
                 checked.add(iid); d=estimate_candidate(item,t,cfg)
-                if d:\n                    d["price_verification"]="UNVERIFIED ESTIMATE — legacy resale assumption; no sold-comps check"\n                    found.append(d)
+                if d:
+                    d["price_verification"]="UNVERIFIED ESTIMATE — legacy resale assumption; no sold-comps check"
+                    found.append(d)
         if found:
             send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),found)
             mark_seen([d["item_id"] for d in found],db)
