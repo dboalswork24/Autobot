@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import Mock, patch
 import amazon_deals
 
 RSS = """<?xml version="1.0"?><rss><channel>
@@ -28,6 +29,15 @@ class AmazonFeedTests(unittest.TestCase):
         deals = [{"price": 30}, {"price": 10}, {"price": None}]
         ranked = amazon_deals.rank_candidates(deals)
         self.assertEqual([d["price"] for d in ranked], [10, 30, None])
+
+    @patch("amazon_deals.requests.post")
+    def test_no_new_deals_sends_discord_scan_status(self, post):
+        response = Mock()
+        post.return_value = response
+        amazon_deals.send_scan_status(1, 0, webhook="https://discord.example/webhook")
+        post.assert_called_once()
+        self.assertIn("no new qualifying deals", post.call_args.kwargs["json"]["content"])
+        response.raise_for_status.assert_called_once()
 
     def test_feed_entry_without_price_is_still_a_candidate(self):
         xml='<rss><channel><item><title>Amazon gaming controller</title><link>https://amazon.com/dp/B000000000</link><guid>x</guid></item></channel></rss>'
