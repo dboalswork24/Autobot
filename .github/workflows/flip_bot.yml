@@ -3,7 +3,7 @@ name: eBay Flip Scanner
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "17 * * * *"
 
 permissions:
   contents: read
@@ -15,20 +15,14 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-
-      - name: Install dependencies
-        run: python -m pip install -r requirements.txt
-
+      - run: python -m pip install -r requirements.txt
       - name: Restore seen-listing database
         uses: actions/cache@v4
         with:
@@ -36,10 +30,8 @@ jobs:
           key: seen-listings-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
             seen-listings-${{ runner.os }}-
-
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
-
       - name: Scan eBay listings and notify Discord
         env:
           EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
