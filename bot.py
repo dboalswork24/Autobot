@@ -1,232 +1,148 @@
-import argparse
-import base64
-import logging
-import os
-import sqlite3
-import time
+import argparse, hashlib, logging, math, os, sqlite3
 from datetime import datetime, timezone
-from typing import Any
-
-import requests
-import yaml
+from urllib.parse import urlparse
+import base64
+import requests, yaml
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-log = logging.getLogger("flip_bot")
+log = logging.getLogger("autobot")
+EXCLUDE = ("for parts", "parts only", "broken", "not working", "read description", "box only", "empty box", "replica", "cracked", "as-is", "untested")
 
-EXCLUDE_KEYWORDS = (
-    "for parts", "parts only", "broken", "not working", "read description",
-    "read!", "box only", "empty box", "replica", "cracked", "as-is", "untested",
-)
+def load_config(path):
+    with open(path, encoding="utf-8") as f: cfg = yaml.safe_load(f) or {}
+    for key in ("targets", "buy_in_min", "buy_in_max", "min_net_profit"):
+        if key not in cfg: raise ValueError(f"Missing config setting: {key}")
+    if not isinstance(cfg["targets"], list) or not cfg["targets"]: raise ValueError("At least one target is required")
+    for t in cfg["targets"]:
+        if any(k not in t for k in ("name", "query", "resale", "ship_out")): raise ValueError("Each target needs name, query, resale, ship_out")
+    return cfg
 
+def init_db(path):
+    with sqlite3.connect(path) as c:
+        c.execute("CREATE TABLE IF NOT EXISTS seen (item_id TEXT PRIMARY KEY, first_seen TEXT NOT NULL)")
+        c.execute("""CREATE TABLE IF NOT EXISTS deals (deal_id TEXT PRIMARY KEY, source TEXT NOT NULL, title TEXT NOT NULL,
+          purchase_cost REAL NOT NULL, resale_price REAL NOT NULL, estimated_profit REAL NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL)""")
 
-def load_config(path: str) -> dict[str, Any]:
-    with open(path, encoding="utf-8") as handle:
-        config = yaml.safe_load(handle) or {}
-    required = ("targets", "buy_in_min", "buy_in_max", "min_net_profit")
-    missing = [key for key in required if key not in config]
-    if missing:
-        raise ValueError(f"Missing config setting(s): {', '.join(missing)}")
-    if not isinstance(config["targets"], list) or not config["targets"]:
-        raise ValueError("config.yaml must contain at least one target")
-    for target in config["targets"]:
-        for key in ("name", "query", "resale", "ship_out"):
-            if key not in target:
-                raise ValueError(f"Target is missing required setting: {key}")
-    return config
+def is_seen(item_id, path):
+    with sqlite3.connect(path) as c: return c.execute("SELECT 1 FROM seen WHERE item_id=?", (item_id,)).fetchone() is not None
 
-
-def init_db(db_path: str) -> None:
-    with sqlite3.connect(db_path) as conn:
-        conn.execute("""CREATE TABLE IF NOT EXISTS seen (
-            item_id TEXT PRIMARY KEY,
-            first_seen TEXT NOT NULL
-        )""")
-
-
-def is_seen(item_id: str, db_path: str) -> bool:
-    with sqlite3.connect(db_path) as conn:
-        return conn.execute("SELECT 1 FROM seen WHERE item_id = ?", (item_id,)).fetchone() is not None
-
-
-def mark_seen(item_ids: list[str], db_path: str) -> None:
-    if not item_ids:
-        return
+def mark_seen(ids, path):
     now = datetime.now(timezone.utc).isoformat()
-    with sqlite3.connect(db_path) as conn:
-        conn.executemany(
-            "INSERT OR IGNORE INTO seen(item_id, first_seen) VALUES (?, ?)",
-            [(item_id, now) for item_id in item_ids],
-        )
+    with sqlite3.connect(path) as c: c.executemany("INSERT OR IGNORE INTO seen VALUES (?,?)", [(i,now) for i in ids])
 
+def calculate_profit(purchase_price, resale_price, inbound_shipping=0, outbound_shipping=0, packing_cost=0, fee_rate=.136, fixed_fee=.40):
+    vals=(purchase_price,resale_price,inbound_shipping,outbound_shipping,packing_cost,fee_rate,fixed_fee)
+    if any(not math.isfinite(x) or x<0 for x in vals) or fee_rate>1: raise ValueError("Costs and fee rate must be finite and non-negative; fee rate cannot exceed 1")
+    landed=purchase_price+inbound_shipping
+    fee=resale_price*fee_rate+fixed_fee
+    total=landed+outbound_shipping+packing_cost+fee
+    net=round(resale_price-total,2)
+    return {"purchase_price":round(purchase_price,2),"inbound_shipping":round(inbound_shipping,2),"landed_cost":round(landed,2),
+      "resale_price":round(resale_price,2),"marketplace_fee":round(fee,2),"outbound_shipping":round(outbound_shipping,2),
+      "packing_cost":round(packing_cost,2),"total_cost":round(total,2),"net_profit":net,"roi":round(net/landed*100,1) if landed else 0}
 
-def get_ebay_token(client_id: str, client_secret: str) -> str:
-    encoded = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
-    response = requests.post(
-        "https://api.ebay.com/identity/v1/oauth2/token",
-        headers={
-            "Content-Type": "application/x-www-form-urlencoded",
-            "Authorization": f"Basic {encoded}",
-        },
-        data={
-            "grant_type": "client_credentials",
-            "scope": "https://api.ebay.com/oauth/api_scope",
-        },
-        timeout=25,
-    )
-    response.raise_for_status()
-    token = response.json().get("access_token")
-    if not token:
-        raise RuntimeError("eBay OAuth response did not contain an access token")
-    return token
-
-
-def search_ebay(token: str, query: str, config: dict[str, Any]) -> list[dict[str, Any]]:
-    minimum = int(float(config["buy_in_min"]))
-    maximum = int(float(config["buy_in_max"]))
-    response = requests.get(
-        "https://api.ebay.com/buy/browse/v1/item_summary/search",
-        headers={
-            "Authorization": f"Bearer {token}",
-            "X-EBAY-C-MARKETPLACE-ID": config.get("marketplace_id", "EBAY_US"),
-        },
-        params={
-            "q": query,
-            "filter": (
-                f"buyingOptions:{{FIXED_PRICE}},price:[{minimum}..{maximum}],"
-                f"priceCurrency:USD,itemLocationCountry:{config.get('item_location_country', 'US')}"
-            ),
-            "sort": "newlyListed",
-            "limit": int(config.get("results_per_target", 50)),
-        },
-        timeout=25,
-    )
-    response.raise_for_status()
-    return response.json().get("itemSummaries", [])
-
-
-def estimate_candidate(item: dict[str, Any], target: dict[str, Any], config: dict[str, Any]) -> dict[str, Any] | None:
-    item_id = str(item.get("itemId", "")).strip()
-    title = (item.get("title") or "").strip()
-    if not item_id or not title:
-        return None
-    if any(word in title.lower() for word in EXCLUDE_KEYWORDS):
-        return None
-
-    price_data = item.get("price") or {}
-    if price_data.get("currency", "USD") != "USD":
-        return None
+def estimate_candidate(item, target, cfg):
+    iid=str(item.get("itemId","")).strip(); title=(item.get("title") or "").strip()
+    if not iid or not title or any(w in title.lower() for w in EXCLUDE): return None
     try:
-        price = float(price_data.get("value", 0))
-        shipping_options = item.get("shippingOptions") or []
-        # Unknown shipping is not assumed to be free.
-        if not shipping_options or not (shipping_options[0].get("shippingCost") or {}).get("value"):
-            return None
-        shipping = float(shipping_options[0]["shippingCost"]["value"])
-    except (TypeError, ValueError, KeyError):
-        return None
+        price=item.get("price") or {}; ships=item.get("shippingOptions") or []
+        if price.get("currency","USD")!="USD" or not ships or "value" not in (ships[0].get("shippingCost") or {}): return None
+        buy=float(price["value"]); inbound=float(ships[0]["shippingCost"]["value"])
+    except (TypeError,ValueError,KeyError): return None
+    landed=buy+inbound
+    if buy<=0 or not float(cfg["buy_in_min"])<=landed<=float(cfg["buy_in_max"]): return None
+    p=calculate_profit(buy,float(target["resale"]),inbound,float(target["ship_out"]),float(cfg.get("packing_cost",1)),float(cfg.get("selling_fee_rate",.136)),float(cfg.get("fixed_fee",.40)))
+    if p["net_profit"]<float(cfg["min_net_profit"]): return None
+    return {"item_id":iid,"source":"eBay","target":target["name"],"title":title,"url":item.get("itemWebUrl",""),**p}
 
-    buy_in = round(price + shipping, 2)
-    if not float(config["buy_in_min"]) <= buy_in <= float(config["buy_in_max"]):
-        return None
+def is_https_url(url):
+    try:
+        u=urlparse(url); return u.scheme=="https" and bool(u.netloc)
+    except ValueError: return False
 
-    resale = float(target["resale"])
-    fee_rate = float(config.get("selling_fee_rate", 0.1325))
-    fixed_fee = float(config.get("fixed_fee", 0.30))
-    ship_out = float(target["ship_out"])
-    net = round(resale - buy_in - (resale * fee_rate) - fixed_fee - ship_out, 2)
-    if net < float(config["min_net_profit"]):
-        return None
+def manual_deal(args,cfg):
+    if not args.title.strip(): raise ValueError("A product title is required")
+    if not is_https_url(args.url): raise ValueError("Listing URL must be a valid HTTPS link")
+    p=calculate_profit(args.purchase_price,args.resale_price,args.inbound_shipping,args.outbound_shipping,args.packing_cost,args.fee_rate,args.fixed_fee)
+    return {"source":args.source,"title":args.title.strip(),"url":args.url,**p,
+      "verdict":"MEETS PROFIT TARGET" if p["net_profit"]>=float(cfg["min_net_profit"]) else "BELOW PROFIT TARGET"}
 
-    return {
-        "item_id": item_id,
-        "target": target["name"],
-        "title": title,
-        "buy_in": buy_in,
-        "resale": resale,
-        "net_profit": net,
-        "roi": round(net / buy_in * 100, 1),
-        "url": item.get("itemWebUrl", ""),
-    }
+def seen_deal(deal_id,path):
+    init_db(path)
+    with sqlite3.connect(path) as c: return c.execute("SELECT 1 FROM deals WHERE deal_id=?", (deal_id,)).fetchone() is not None
 
+def record_deal(deal_id,d,path):
+    init_db(path)
+    with sqlite3.connect(path) as c:
+        cur=c.execute("INSERT OR IGNORE INTO deals VALUES (?,?,?,?,?,?,?,?)",(deal_id,d["source"],d["title"],d["purchase_price"],d["resale_price"],d["net_profit"],"alerted",datetime.now(timezone.utc).isoformat()))
+        return cur.rowcount==1
 
-def send_discord(webhook_url: str, candidates: list[dict[str, Any]]) -> None:
-    if not candidates:
-        return
-    if not webhook_url:
-        raise RuntimeError("DISCORD_WEBHOOK_URL is missing; refusing to mark deals as notified")
-    for start in range(0, len(candidates), 10):
-        batch = candidates[start:start + 10]
-        embeds = [{
-            "title": f"[{candidate['target']}] {candidate['title'][:180]}",
-            "url": candidate["url"] or None,
-            "color": 3066993,
-            "fields": [
-                {"name": "Buy-in (incl. shipping)", "value": f"${candidate['buy_in']:.2f}", "inline": True},
-                {"name": "Estimated resale", "value": f"${candidate['resale']:.2f}", "inline": True},
-                {"name": "Estimated net profit", "value": f"${candidate['net_profit']:.2f} ({candidate['roi']:.1f}% ROI)", "inline": True},
-            ],
-        } for candidate in batch]
-        response = requests.post(
-            webhook_url,
-            json={"content": f"Found {len(batch)} potential flip(s). Verify condition, sold comps, and fees before buying.", "embeds": embeds},
-            timeout=20,
-        )
-        response.raise_for_status()
+def send_discord(url,deals):
+    if not url: raise RuntimeError("DISCORD_WEBHOOK_URL is missing")
+    headers={"User-Agent":"Autobot-Resale-Assistant/2.0 (GitHub Actions)"}
+    # Discord allows 10 embeds per message; batching does not impose a daily alert cap.
+    for i in range(0,len(deals),10):
+        batch=deals[i:i+10]; embeds=[]
+        for d in batch:
+            embeds.append({"title":f"[{d['source']}] {d['title'][:180]}","url":d.get("url") or None,
+              "color":3066993 if d["net_profit"]>=10 else 15105570,"fields":[
+              {"name":"Buy + inbound","value":f"${d['landed_cost']:.2f}","inline":True},
+              {"name":"Expected resale","value":f"${d['resale_price']:.2f}","inline":True},
+              {"name":"Estimated net","value":f"${d['net_profit']:.2f} ({d['roi']:.1f}% ROI)","inline":True},
+              {"name":"Marketplace fee","value":f"${d['marketplace_fee']:.2f}","inline":True},
+              {"name":"Shipping + packing","value":f"${d['outbound_shipping']+d['packing_cost']:.2f}","inline":True}]})
+        r=requests.post(url,json={"content":f"Autobot found {len(batch)} potential resale deal(s). Verify sold comps, condition, fees and availability before buying.","embeds":embeds},headers=headers,timeout=20)
+        r.raise_for_status()
 
-
-def scan(config: dict[str, Any], db_path: str) -> list[dict[str, Any]]:
-    client_id = os.getenv("EBAY_CLIENT_ID", "").strip()
-    client_secret = os.getenv("EBAY_CLIENT_SECRET", "").strip()
-    if not client_id or not client_secret:
-        raise RuntimeError("Set EBAY_CLIENT_ID and EBAY_CLIENT_SECRET in GitHub Actions secrets.")
-    init_db(db_path)
-    token = get_ebay_token(client_id, client_secret)
-    candidates = []
-    considered_ids: set[str] = set()
-    for target in config["targets"]:
-        try:
-            items = search_ebay(token, target["query"], config)
-            log.info("Scanned %s: %d listing(s)", target["name"], len(items))
-            for item in items:
-                item_id = str(item.get("itemId", "")).strip()
-                if not item_id or item_id in considered_ids or is_seen(item_id, db_path):
-                    continue
-                considered_ids.add(item_id)
-                candidate = estimate_candidate(item, target, config)
-                if candidate:
-                    candidates.append(candidate)
-        except requests.RequestException:
-            log.exception("eBay request failed while scanning %s", target["name"])
-            raise
-    return candidates
-
-
-def run(config_path: str, db_path: str) -> int:
-    config = load_config(config_path)
-    candidates = scan(config, db_path)
-    if not candidates:
-        log.info("Scan complete: no qualifying new listings.")
-        return 0
-
-    log.info("Found %d potential deal(s).", len(candidates))
-    send_discord(os.getenv("DISCORD_WEBHOOK_URL", "").strip(), candidates)
-    # Mark only after the alert is accepted by Discord. Failed alerts remain eligible next run.
-    mark_seen([candidate["item_id"] for candidate in candidates], db_path)
-    for candidate in candidates:
-        log.info(
-            "ALERTED | %s | buy-in $%.2f | est. net $%.2f | %s",
-            candidate["title"], candidate["buy_in"], candidate["net_profit"], candidate["url"],
-        )
+def run_manual(a,cfg,db):
+    d=manual_deal(a,cfg); key=hashlib.sha256((d["source"]+"|"+d["url"].strip().lower()).encode()).hexdigest()
+    if seen_deal(key,db): log.info("Duplicate listing suppressed"); return 0
+    d["title"]=f"{d['verdict']}: {d['title']}"
+    send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),[d])
+    record_deal(key,d,db) # Only record after Discord confirms delivery.
+    log.info("Alert sent: estimated net $%.2f, ROI %.1f%%",d["net_profit"],d["roi"])
     return 0
 
+def ebay_token(cid,secret):
+    auth=base64.b64encode(f"{cid}:{secret}".encode()).decode()
+    r=requests.post("https://api.ebay.com/identity/v1/oauth2/token",headers={"Content-Type":"application/x-www-form-urlencoded","Authorization":f"Basic {auth}"},data={"grant_type":"client_credentials","scope":"https://api.ebay.com/oauth/api_scope"},timeout=25)
+    r.raise_for_status(); token=r.json().get("access_token")
+    if not token: raise RuntimeError("eBay OAuth returned no access token")
+    return token
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="eBay resale opportunity scanner")
-    parser.add_argument("--config", default="config.yaml")
-    parser.add_argument("--db", default=os.getenv("DB_PATH", "seen_listings.db"))
-    args = parser.parse_args()
-    raise SystemExit(run(args.config, args.db))
+def ebay_search(token,query,cfg):
+    r=requests.get("https://api.ebay.com/buy/browse/v1/item_summary/search",headers={"Authorization":f"Bearer {token}","X-EBAY-C-MARKETPLACE-ID":cfg.get("marketplace_id","EBAY_US")},
+      params={"q":query,"filter":f"buyingOptions:{{FIXED_PRICE}},price:[{cfg['buy_in_min']}..{cfg['buy_in_max']}],priceCurrency:USD,itemLocationCountry:US","sort":"newlyListed","limit":min(int(cfg.get("results_per_target",50)),200)},timeout=25)
+    r.raise_for_status(); return r.json().get("itemSummaries",[])
 
+def run_ebay(cfg,db):
+    cid=os.getenv("EBAY_CLIENT_ID","").strip(); secret=os.getenv("EBAY_CLIENT_SECRET","").strip()
+    if not cid or not secret:
+        log.warning("eBay scan skipped: API credentials not configured. Local deal intake remains available."); return 0
+    init_db(db); token=ebay_token(cid,secret); found=[]; checked=set()
+    for t in cfg["targets"]:
+        items=ebay_search(token,t["query"],cfg); log.info("Scanned %s: %d listings",t["name"],len(items))
+        for item in items:
+            iid=str(item.get("itemId","")).strip()
+            if not iid or iid in checked or is_seen(iid,db): continue
+            checked.add(iid); d=estimate_candidate(item,t,cfg)
+            if d: found.append(d)
+    if found:
+        send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),found)
+        mark_seen([d["item_id"] for d in found],db)
+    log.info("eBay scan complete; sent %d alerts; no daily cap",len(found)); return 0
 
-if __name__ == "__main__":
-    main()
+def main():
+    p=argparse.ArgumentParser(description="Autobot multi-source resale deal assistant")
+    p.add_argument("--config",default="config.yaml"); p.add_argument("--db",default=os.getenv("DB_PATH","seen_listings.db"))
+    p.add_argument("--manual-deal",action="store_true"); p.add_argument("--source",choices=("Facebook Marketplace","Local pickup","Other"),default="Other")
+    p.add_argument("--title",default=""); p.add_argument("--url",default="")
+    for arg,default in (("purchase-price",0),("resale-price",0),("inbound-shipping",0),("outbound-shipping",0),("packing-cost",1),("fee-rate",.136),("fixed-fee",.40)):
+        p.add_argument("--"+arg,type=float,default=default)
+    a=p.parse_args()
+    # Map CLI names to Python attributes.
+    a.purchase_price=a.purchase_price; a.resale_price=a.resale_price
+    cfg=load_config(a.config)
+    raise SystemExit(run_manual(a,cfg,a.db) if a.manual_deal else run_ebay(cfg,a.db))
+
+if __name__=="__main__": main()
