@@ -46,6 +46,33 @@ class SoldCompsTests(unittest.TestCase):
                         "best_offer_price_known":True} for _ in range(5)]}
         result=sold_comps.validate_sold_comp_response(data,"Xbox Series X wireless controller",5)
         self.assertEqual(result["validated_count"],5)
+    def test_conservative_prices_are_calculated_from_clean_rows_not_provider_aggregates(self):
+        amounts = [10, 20, 30, 40, 100]
+        data = {
+            "count": 50,
+            "stats": {"p25": 90, "median": 95, "currency": "USD"},
+            "items": [
+                {"title": "Xbox Series X wireless controller", "condition": "Pre-Owned",
+                 "flags": [], "sold_price": {"value": value, "currency": "USD"}}
+                for value in amounts
+            ],
+        }
+        result = sold_comps.validate_sold_comp_response(
+            data, "Xbox Series X wireless controller", 5
+        )
+        self.assertEqual(result["validated_count"], 5)
+        self.assertEqual(result["provider_count"], 50)
+        self.assertEqual(result["stats"]["p25"], 20)
+        self.assertEqual(result["stats"]["median"], 30)
+        self.assertEqual(result["provider_stats"]["p25"], 90)
+
+    def test_unverified_estimates_cannot_receive_strong_quality_label(self):
+        deal = {"net_profit": 100, "roi": 500, "sold_comp_count": 0,
+                "price_verification": "UNVERIFIED ESTIMATE"}
+        scored = __import__("bot").score_deal(deal, 15)
+        self.assertLessEqual(scored["quality_score"], 54)
+        self.assertEqual(scored["quality_label"], "Unverified")
+
     def test_sold_comps_rejects_aggregate_only_or_mismatched_results(self):
         data={"count":20,"stats":{"p25":30,"median":40,"currency":"USD"},"items":[]}
         with self.assertRaises(ValueError):
