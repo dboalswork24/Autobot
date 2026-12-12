@@ -101,9 +101,9 @@ jobs:
           FEE_RATE: ${{ inputs.fee_rate }}
           FIXED_FEE: ${{ inputs.fixed_fee }}
         run: |
-          python bot.py --manual-research \\
-            --source "$PRODUCT_SOURCE" --title "$PRODUCT_TITLE" --url "$PRODUCT_URL" \\
-            --condition "$PRODUCT_CONDITION" --purchase-price "$PURCHASE_PRICE" \\
-            --inbound-shipping "$INBOUND_SHIPPING" --purchase-tax "$PURCHASE_TAX" \\
-            --outbound-shipping "$OUTBOUND_SHIPPING" --packing-cost "$PACKING_COST" \\
+          python bot.py --manual-research \
+            --source "$PRODUCT_SOURCE" --title "$PRODUCT_TITLE" --url "$PRODUCT_URL" \
+            --condition "$PRODUCT_CONDITION" --purchase-price "$PURCHASE_PRICE" \
+            --inbound-shipping "$INBOUND_SHIPPING" --purchase-tax "$PURCHASE_TAX" \
+            --outbound-shipping "$OUTBOUND_SHIPPING" --packing-cost "$PACKING_COST" \
             --fee-rate "$FEE_RATE" --fixed-fee "$FIXED_FEE"
