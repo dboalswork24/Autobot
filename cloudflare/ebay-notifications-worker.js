@@ -70,22 +70,11 @@ async function verifyEbayNotification(rawBody, signatureHeader, env) {
   const keyData = await keyResponse.json();
   if (!keyData.key) throw new Error("eBay public-key response did not include key");
 
-  const publicKeyPem = keyData.key
-    .replace("-----BEGIN PUBLIC KEY-----", "")
-    .replace("-----END PUBLIC KEY-----", "")
-    .replace(/\\s/g, "");
-  const der = Uint8Array.from(atob(publicKeyPem), (c) => c.charCodeAt(0));
   const verifier = createVerify("ssl3-sha1");
-  verifier.update(rawBody);
+  const message = JSON.parse(rawBody);
+  verifier.update(JSON.stringify(message));
   verifier.end();
-  return verifier.verify(
-    "-----BEGIN PUBLIC KEY-----\\n" +
-      keyData.key.replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\\s/g, "")
-        .match(/.{1,64}/g).join("\\n") +
-      "\\n-----END PUBLIC KEY-----",
-    signatureInfo.signature,
-    "base64"
-  );
+  return verifier.verify(keyData.key, signatureInfo.signature, "base64");
 }
 
 export default {
