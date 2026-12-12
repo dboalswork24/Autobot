@@ -2,6 +2,11 @@ name: Free Amazon Deal Feed Scanner
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "amazon_deals.py"
+      - ".github/workflows/amazon-deals.yml"
   schedule:
     - cron: "*/30 * * * *"
 
