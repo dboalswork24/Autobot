@@ -20,6 +20,11 @@ class AutobotTests(unittest.TestCase):
     def test_manual_deal_requires_https(self):
         a=Namespace(title="Controller",url="http://example.com",source="Facebook Marketplace",purchase_price=5,resale_price=40,inbound_shipping=0,outbound_shipping=7,packing_cost=1,fee_rate=.136,fixed_fee=.4)
         with self.assertRaises(ValueError): bot.manual_deal(a,self.cfg)
+    def test_amazon_source_is_supported(self):
+        a=Namespace(title="Bluetooth speaker",url="https://www.amazon.com/dp/example",source="Amazon",purchase_price=10,resale_price=45,inbound_shipping=0,outbound_shipping=7,packing_cost=1,fee_rate=.136,fixed_fee=.4)
+        d=bot.manual_deal(a,self.cfg)
+        self.assertEqual(d["source"],"Amazon")
+        self.assertEqual(d["verdict"],"MEETS PROFIT TARGET")
     def test_manual_deal_calculates_verdict(self):
         a=Namespace(title="Controller",url="https://example.com/item",source="Facebook Marketplace",purchase_price=5,resale_price=40,inbound_shipping=0,outbound_shipping=7,packing_cost=1,fee_rate=.136,fixed_fee=.4)
         self.assertEqual(bot.manual_deal(a,self.cfg)["verdict"],"MEETS PROFIT TARGET")
