@@ -136,4 +136,44 @@ This is a planning estimate, not guaranteed profit. It assumes the $0.66 variant
 - Test the cable with compatible devices and a USB-C power meter; do not repeat wattage claims unless validated.
 - Keep all ordering and Shopify publishing manual.
 
+
+## Multi-pack opportunity and current CJ catalog scan
+
+Public CJ accessories catalog snapshots continue to show low-cost individual cable listings:
+- 6A Double USB Type-C Cable 120W Fast Charge: $0.66–$0.90.
+- 3.1A Fast Charging USB Cable: $0.49–$0.72.
+- Compatible Apple / Type-C soft-rubber cable: $0.55–$0.80.
+- Three-in-one digital-display charging cable: $0.69–$2.03.
+- 540-degree rotating magnetic Type-C cable: $1.18–$2.07.
+
+The public catalog scan did not surface a clearly identified 2-pack or 3-pack bundle with a complete landed quote. It did show a CJ sourcing-request prompt for products not found in the catalog, with CJ stating it can source a requested item within 48 hours. This is a supplier claim, not a guarantee of quote quality, US inventory, or fulfillment speed.
+
+Catalog source:
+https://www.cjdropshipping.com/list/wholesale-accessories-parts-l-30063684-45E2-4929-BB85-441C1DF80DDE.html
+
+### Suggested CJ sourcing request
+
+Request a **2-pack or 3-pack braided USB-C to USB-C cable bundle**, each cable 1 m or 2 m, with clearly documented supported charging wattage, data-transfer capability, and compatible USB Power Delivery specifications. Ask for:
+- Exact product/SKU and per-pack price.
+- Whether it ships as one retail bundle or multiple loose cables.
+- Confirmed US warehouse stock for the exact bundle and variant.
+- If no US stock, shipping price, shipping method and delivery estimate to ZIP 34946.
+- Processing time, tracking, return/replacement terms and defect handling.
+- Any test reports or technical documentation supporting charging and safety claims.
+- Single-order dropshipping with no monthly subscription and no minimum order.
+
+Do not order or publish the listing until the quote and sample are reviewed.
+
+### Retail comparison for bundles
+
+Current retail search results show examples of 2- and 3-pack USB-C cable bundles around $10–$20 at mainstream retailers. These establish that bundles are a familiar retail format, but not that an unbranded dropship bundle can command the same price or that a particular item has proven sales velocity. Example references:
+- INIU USB-C 2-pack at Walmart: https://www.walmart.com/ip/INIU-USB-C-Cable-3ft-2-Pack-240W-Fast-Charging-Cord-Type-C-Braided-USBC-USB-C-Charger-iPhone-16-Pro-Max-15-Plus-Samsung-Galaxy-S24-Ultra-S23-S22-MacB/15919052943
+- USB-C 3-pack at Walmart: https://www.walmart.com/ip/USB-C-Cable-3-Pack-Braided-100W-Fast-Charging-Cable-3-3FT-6-6FT-10FT-Type-Charger-Cord-iPhone-17-16-15-Samsung-S26-S25-Ultra-MacBook-iPad-More/20416611578
+- NIUTA USB-C 2-pack at Walmart: https://www.walmart.com/ip/NIUTA-USB-C-Cable-3FT-1M-Nylon-Braided-Type-Charging-Cord-iPhone-17-16-15-Series-Samsung-Galaxy-USB-C-Devices-Durable-Charger-Cable-2Pack/20848612124
+
+### Current recommendation
+
+Ask CJ to source a multi-pack before spending money. This keeps the no-subscription approach and tests whether the supplier can produce a differentiated bundle. The exact bundle's shipping and US stock remain unverified.
+
+
 No supplier order was placed. No Shopify store was created. No supplier API/catalog integration is active yet.
