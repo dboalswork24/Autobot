@@ -37,6 +37,7 @@ jobs:
           FIXED_FEE: ${{ github.event.client_payload.fixed_fee }}
           DESTINATION_ZIP: ${{ github.event.client_payload.destination_zip }}
           INBOUND_SHIPPING_STATUS: ${{ github.event.client_payload.inbound_shipping_status }}
+          PURCHASE_TAX_RATE: ${{ github.event.client_payload.purchase_tax_rate }}
         run: |
           python bot.py --manual-research \
             --source "$PRODUCT_SOURCE" --title "$PRODUCT_TITLE" --url "$PRODUCT_URL" \
@@ -44,4 +45,5 @@ jobs:
             --inbound-shipping "$INBOUND_SHIPPING" --purchase-tax "$PURCHASE_TAX" \
             --outbound-shipping "$OUTBOUND_SHIPPING" --packing-cost "$PACKING_COST" \
             --fee-rate "$FEE_RATE" --fixed-fee "$FIXED_FEE" \
-            --destination-zip "$DESTINATION_ZIP" --inbound-shipping-status "$INBOUND_SHIPPING_STATUS"
+            --destination-zip "$DESTINATION_ZIP" --inbound-shipping-status "$INBOUND_SHIPPING_STATUS" \
+            --purchase-tax-rate "$PURCHASE_TAX_RATE"
