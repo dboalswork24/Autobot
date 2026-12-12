@@ -1,37 +1,42 @@
-# eBay Flip Scanner
+# Autobot — multi-source resale deal assistant
 
-This repository runs a scheduled eBay Browse API scanner and sends qualifying listings to Discord.
+Autobot has two sourcing paths:
 
-## Required GitHub Actions secrets
+1. **eBay automated scan** — uses the eBay Browse API when approved production API credentials are configured.
+2. **Local/manual deal intake** — submit a Facebook Marketplace, local pickup, or other HTTPS listing through GitHub Actions. Autobot estimates profit and sends a Discord alert. It does not scrape Facebook Marketplace or bypass marketplace access controls.
 
-In **Settings → Secrets and variables → Actions**, add:
+## GitHub Actions secrets
 
-- `EBAY_CLIENT_ID` — eBay Developer application client ID
-- `EBAY_CLIENT_SECRET` — matching eBay Developer application client secret
-- `DISCORD_WEBHOOK_URL` — Discord channel webhook URL
+Required:
+- `DISCORD_WEBHOOK_URL` — Discord channel webhook URL.
 
-Never commit credentials, `.env` files, or webhook URLs to the repository.
+Optional for automated eBay scans:
+- `EBAY_CLIENT_ID`
+- `EBAY_CLIENT_SECRET`
 
-## Run it
+Never commit credentials or webhook URLs.
 
-- GitHub Actions runs the scan every five minutes (UTC schedule).
-- You can also run it manually from **Actions → eBay Flip Scanner → Run workflow**.
-- The scanner requires all three secrets to be configured.
-- The seen-listing SQLite database is cached between workflow runs. GitHub Actions cache is best-effort, not a durable database; for stronger long-term deduplication, move this state to a managed database.
+## Submit a local deal
 
-## Local test
+Open **Actions → Submit Local Resale Deal → Run workflow**. Enter source, title, HTTPS listing URL, purchase price, conservative resale estimate, and shipping/packing costs. For local pickup use zero inbound shipping. Adjust fee assumptions to the actual marketplace/category. The alert is sent to Discord; duplicate source+URL submissions are suppressed.
+
+For Facebook Marketplace, manually copy the listing URL and enter its details. Autobot does not scrape Facebook.
+
+## Calculation
+
+Estimated net = resale − purchase − inbound shipping − outbound shipping − packing − marketplace fee − fixed fee.
+
+ROI = estimated net / (purchase + inbound shipping) × 100.
+
+Fee defaults are planning estimates, not universal or guaranteed fees. Verify sold comparables, condition, authenticity, actual marketplace fees, taxes, shipping and return risk before buying. The config resale prices are illustrative, not live sold-price data.
+
+## Alerts
+
+There is no daily alert cap. Discord messages are batched to at most 10 embeds per message due to Discord's message limit. SQLite deduplication is best-effort because GitHub Actions cache is not a permanent database.
+
+## Tests
 
 ```bash
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
-
-For a real local scan, set the three environment variables and run:
-
-```bash
-python bot.py
-```
-
-## Important about estimates
-
-The resale prices, outbound shipping costs, selling-fee percentage, and profit threshold in `config.yaml` are assumptions. They are not live sold-comparable prices or guaranteed fees. Check recent eBay sold listings, item condition, shipping, taxes, and your actual seller fee before buying. The scanner filters obvious damaged/parts-only listings, but it cannot verify condition or authenticity.
