@@ -1,6 +1,5 @@
 import hashlib, json, logging, os, re, time, xml.etree.ElementTree as ET
 from pathlib import Path
-from urllib.parse import urlparse
 import requests
 
 FEED_URL = os.getenv("AMAZON_DEALS_FEED", "https://slickdeals.net/rss.php")
@@ -10,6 +9,23 @@ KEYWORDS = ("controller", "calculator", "video game", "gaming", "tool", "socket"
             "lego", "electronics", "headphones", "speaker", "router", "ssd", "memory",
             "computer", "camera", "drill", "battery", "charger", "accessory", "monitor")
 PRICE_RE = re.compile(r"\$\s*([0-9,]+(?:\.\d{1,2})?)")
+
+# Conservative screening assumptions; these are not live marketplace quotes.
+MIN_NET_PROFIT = float(os.getenv("MIN_NET_PROFIT", "15"))
+SELLING_FEE_RATE = float(os.getenv("SELLING_FEE_RATE", "0.136"))
+FIXED_FEE = float(os.getenv("FIXED_FEE", "0.40"))
+PACKING_COST = float(os.getenv("PACKING_COST", "1.00"))
+DEFAULT_OUTBOUND_SHIPPING = float(os.getenv("DEFAULT_OUTBOUND_SHIPPING", "7.00"))
+
+def required_sale_price(buy_price, min_profit=MIN_NET_PROFIT, fee_rate=SELLING_FEE_RATE, fixed_fee=FIXED_FEE, packing=PACKING_COST, shipping=DEFAULT_OUTBOUND_SHIPPING):
+    """Sale price needed to reach the target after assumed fees and costs."""
+    if buy_price is None or buy_price < 0 or not 0 <= fee_rate < 1:
+        return None
+    return round((buy_price + min_profit + fixed_fee + packing + shipping) / (1 - fee_rate), 2)
+
+def rank_candidates(deals):
+    """Rank priced candidates by lowest required resale price; unknown prices go last."""
+    return sorted(deals, key=lambda deal: (required_sale_price(deal.get("price")) is None, required_sale_price(deal.get("price")) or float("inf")))
 
 def load_seen():
     try: return set(json.loads(DB_PATH.read_text(encoding="utf-8")))
@@ -50,13 +66,23 @@ def parse_feed(xml_text):
 
 def send_alerts(deals):
     if not deals: return
+    deals = rank_candidates(deals)
     if not WEBHOOK: raise RuntimeError("DISCORD_WEBHOOK_URL is missing")
     for start in range(0,len(deals),10):
         embeds=[]
         for d in deals[start:start+10]:
             price=f"${d['price']:.2f}" if d["price"] is not None else "Check listing"
+            required = required_sale_price(d["price"])
+            screening = (f"**Minimum resale price needed to target ${MIN_NET_PROFIT:.0f} net:** ${required:.2f}"
+                         if required is not None else
+                         "**Minimum resale price needed:** unavailable until the current purchase price is checked")
             embeds.append({"title":d["title"],"url":d["url"] or None,"description":
-                f"**Deal-feed price:** {price}\n**Status:** Candidate only — resale value and the $15 net-profit target are NOT verified. Check current Amazon price, condition, restrictions, and recent sold comps before buying."})
+                f"**Feed price (unverified):** {price}\n{screening}\n"
+                f"**Assumptions:** {SELLING_FEE_RATE:.1%} selling fee + ${FIXED_FEE:.2f} fixed fee + "
+                f"${PACKING_COST:.2f} packing + ${DEFAULT_OUTBOUND_SHIPPING:.2f} outbound shipping.\n"
+                "**Important:** This is a break-even screening aid, NOT a verified profit estimate. "
+                "Confirm the Amazon checkout price, item condition, restrictions, and recent sold comps before buying. "
+                "Manual approval required; Autobot never purchases automatically."})
         r=requests.post(WEBHOOK,json={"content":"Autobot Amazon deal-feed discoveries — manual review required; no purchases are made.","embeds":embeds},
                         headers={"User-Agent":"Autobot-Resale-Assistant/2.0"},timeout=20)
         r.raise_for_status()
@@ -65,7 +91,7 @@ def main():
     seen=load_seen()
     r=requests.get(FEED_URL,headers={"User-Agent":"Autobot-Resale-Assistant/2.0"},timeout=25)
     r.raise_for_status()
-    candidates=parse_feed(r.text)
+    candidates=rank_candidates(parse_feed(r.text))
     fresh=[d for d in candidates if d["id"] not in seen]
     logging.info("Amazon-linked feed entries: %d; new candidates: %d",len(candidates),len(fresh))
     send_alerts(fresh)
