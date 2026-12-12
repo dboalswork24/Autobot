@@ -70,11 +70,16 @@ async function verifyEbayNotification(rawBody, signatureHeader, env) {
   const keyData = await keyResponse.json();
   if (!keyData.key) throw new Error("eBay public-key response did not include key");
 
+  // eBay's SDK formats the returned public-key body as PEM before verification.
+  // The Notification API may return the PEM header/body/footer without line breaks.
+  const pemKey = keyData.key
+    .replace("-----BEGIN PUBLIC KEY-----", "-----BEGIN PUBLIC KEY-----\\n")
+    .replace("-----END PUBLIC KEY-----", "\\n-----END PUBLIC KEY-----");
   const verifier = createVerify("ssl3-sha1");
   const message = JSON.parse(rawBody);
   verifier.update(JSON.stringify(message));
   verifier.end();
-  return verifier.verify(keyData.key, signatureInfo.signature, "base64");
+  return verifier.verify(pemKey, signatureInfo.signature, "base64");
 }
 
 export default {
