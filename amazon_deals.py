@@ -16,6 +16,7 @@ SELLING_FEE_RATE = float(os.getenv("SELLING_FEE_RATE", "0.136"))
 FIXED_FEE = float(os.getenv("FIXED_FEE", "0.40"))
 PACKING_COST = float(os.getenv("PACKING_COST", "1.00"))
 DEFAULT_OUTBOUND_SHIPPING = float(os.getenv("DEFAULT_OUTBOUND_SHIPPING", "7.00"))
+MAX_BUY_PRICE = float(os.getenv("MAX_BUY_PRICE", "30.00"))
 
 def required_sale_price(buy_price, min_profit=MIN_NET_PROFIT, fee_rate=SELLING_FEE_RATE, fixed_fee=FIXED_FEE, packing=PACKING_COST, shipping=DEFAULT_OUTBOUND_SHIPPING):
     """Sale price needed to reach the target after assumed fees and costs."""
@@ -26,6 +27,20 @@ def required_sale_price(buy_price, min_profit=MIN_NET_PROFIT, fee_rate=SELLING_F
 def rank_candidates(deals):
     """Rank priced candidates by lowest required resale price; unknown prices go last."""
     return sorted(deals, key=lambda deal: (required_sale_price(deal.get("price")) is None, required_sale_price(deal.get("price")) or float("inf")))
+
+def filter_candidates(deals, max_buy_price=MAX_BUY_PRICE):
+    """Keep only candidates with a known feed price within the configured buy cap.
+
+    The feed does not provide verified resale comps, so this is a conservative
+    intake screen—not proof that the $15 target is achievable.
+    """
+    return [
+        deal for deal in deals
+        if deal.get("price") is not None
+        and 0 <= deal["price"] <= max_buy_price
+        and required_sale_price(deal["price"]) is not None
+    ]
+
 
 def load_seen():
     try: return set(json.loads(DB_PATH.read_text(encoding="utf-8")))
@@ -102,7 +117,7 @@ def send_alerts(deals):
                 "**Important:** This is a break-even screening aid, NOT a verified profit estimate. "
                 "Confirm the Amazon checkout price, item condition, restrictions, and recent sold comps before buying. "
                 "Manual approval required; Autobot never purchases automatically."})
-        r=requests.post(WEBHOOK,json={"content":"Autobot Amazon deal-feed discoveries — manual review required; no purchases are made.","embeds":embeds},
+        r=requests.post(WEBHOOK,json={"content":f"Autobot Amazon candidates passed the known-price / ${MAX_BUY_PRICE:.0f} buy-cap screen — manual review required; no purchases are made.\n" "The feed does not include verified resale comps; confirm sold prices before buying.","embeds":embeds},
                         headers={"User-Agent":"Autobot-Resale-Assistant/2.0"},timeout=20)
         r.raise_for_status()
 
@@ -110,13 +125,19 @@ def main():
     seen=load_seen()
     r=requests.get(FEED_URL,headers={"User-Agent":"Autobot-Resale-Assistant/2.0"},timeout=25)
     r.raise_for_status()
-    candidates=rank_candidates(parse_feed(r.text))
+    feed_candidates=parse_feed(r.text)
+    candidates=rank_candidates(filter_candidates(feed_candidates))
     fresh=[d for d in candidates if d["id"] not in seen]
-    logging.info("Amazon-linked feed entries: %d; new candidates: %d",len(candidates),len(fresh))
+    logging.info(
+        "Amazon-linked feed entries: %d; passed price screen: %d; new candidates: %d",
+        len(feed_candidates), len(candidates), len(fresh)
+    )
     if fresh:
         send_alerts(fresh)
     else:
-        send_scan_status(len(candidates), len(fresh))
+        send_scan_status(len(feed_candidates), len(fresh))
+    # Mark only deals that passed the screen; a previously unpriced or
+    # over-budget deal can alert later if the feed supplies a usable price.
     seen.update(d["id"] for d in fresh)
     save_seen(seen)
 
