@@ -6,60 +6,46 @@ Public catalog research for US-targeted dropshipping, starting with CJdropshippi
 
 ## Test destination
 
-Use ZIP code **34946** as the initial shipping-calculator destination for the user's test orders. This is a ZIP-only destination; no street address is needed for the current research stage.
+Use ZIP code **34946** as the initial shipping-calculator destination. ZIP only; no street address is needed for this research stage.
 
 ## Catalog leads observed
 
 Source category listing:
 https://www.cjdropshipping.com/list/wholesale-accessories-parts-l-30063684-45E2-4929-BB85-441C1DF80DDE.html
 
-The public CJ catalog search pages returned these displayed item-price ranges:
-
 | Candidate | Displayed item price | Evidence / next checks |
 |---|---:|---|
-| 6A Double USB Type-C Cable, advertised 120W | $0.66–$0.90 | Search listing result showed this range. Verify exact SKU, connector/length variants, actual power rating, data support, applicable certification claims, US stock and shipping. |
-| 3.1A Fast Charging USB Cable | $0.49–$0.72 | Search listing result showed this range. Verify USB-A/USB-C ends, length, power, data and US inventory. |
-| 540-degree rotating magnetic suction charging line for Android Type-C | $1.18–$2.07 | Search listing result showed this range. Verify connector compatibility, charging/data capability, magnet/connector design and sample quality. |
-| Electronics organizer travel cable bag | $11.98 | Search listing result showed this price. Likely too high for the initial $15–$25 retail target before shipping and payment fees. |
+| 6A Double USB Type-C Cable, advertised 120W | $0.66–$0.90 | Verify exact SKU, connector/length variants, actual power rating, data support, applicable certification claims, US stock and shipping. |
+| 3.1A Fast Charging USB Cable | $0.49–$0.72 | Verify USB-A/USB-C ends, length, power, data and US inventory. |
+| 540-degree rotating magnetic suction charging line for Android Type-C | $1.18–$2.07 | Verify connector compatibility, charging/data capability, magnet/connector design and sample quality. |
+| Electronics organizer travel cable bag | $11.98 | Likely too high for the initial $15–$25 retail target before shipping and payment fees. |
 
-### Exact 6A cable listing
+## Exact 6A cable listing and confirmed quote
 
 https://www.cjdropshipping.com/product/6a-double-usb-type-c-cable-120w-fast-charge-p-2502070720551612200.html
 
 - SKU: CJYD228553503CX
-- Listed item price: $0.66–$0.90; the displayed 1-meter variant was $0.66 in the search snapshot.
-- Listing describes a woven Type-C cable and lists 1 m, 1.5 m, and 2 m lengths.
-- A prior search-result snapshot displayed a US shipping method at $5.24, with estimated delivery 5–11 days for 62% of orders. This is **not confirmed as a quote for ZIP 34946**.
-- Inventory in the search snapshot was factory inventory, not verified US warehouse stock.
-- The current public catalog still displays the item-price range, but does not prove the SKU has US stock or provide a ZIP-34946 landed quote.
+- Selected variant: 1 meter.
+- Item price shown: **$0.66**.
+- User checked the live CJ shipping calculator with destination United States, ZIP **34946**.
+- Shipping origin available for this SKU/variant: **China only**; no US warehouse option was shown.
+- Shipping charge shown: **$5.31**.
+- Estimated delivery shown: **4–8 days**.
+- Calculated supplier item + shipping cost: **$5.97**.
+- This is a user-reported live calculator result for ZIP 34946, not an independently retrieved supplier API quote. Recheck before any order because rates, inventory and delivery estimates can change.
+- Listing describes a woven Type-C cable and lists 1 m, 1.5 m, and 2 m lengths. Its advertised 120W claim is not independently validated; do not repeat the claim in a store listing until a sample and specifications are verified.
 
-Other listing snapshots:
-- https://www.cjdropshipping.com/list/wholesale-accessories-parts-l-30063684-45E2-4929-BB85-441C1DF80DDE.html?addMarkStatus=&feildType=4&fromPage=visitorService&hasCertification=&isAsc=0&pageNum=1&productType=11&verifiedWarehouse=
-- https://www.cjdropshipping.com/list/wholesale-accessories-parts-l-30063684-45E2-4929-BB85-441C1DF80DDE.html?addMarkStatus=&fromPage=visitorService&hasCertification=&pageNum=1&productType=&selfPickUp=
-
-The catalog exposes a Ship From filter including United States and other countries, but the search-result snippets do not establish that these particular cable SKUs are stocked in a US warehouse. A warehouse filter or general supplier claim is not proof of US inventory for a particular SKU.
+The earlier public search snapshot showed $5.24 shipping and 5–11 days; that older snapshot is superseded by the user's live calculator result above. The live result still indicates China fulfillment, not US warehouse stock.
 
 ## Latest CJ shipping and warehouse guidance
 
 CJ's own FAQ says shipping should be calculated on the product page by selecting the shipping method and destination; for an exact address/order, its Orders Fulfillment page can calculate the rate. It also documents the account path **name > Tool > Shipping Calculation**. See:
 https://www.cjdropshipping.com/help-center?faqType=5&navType=faq&pageNum=13&scrollToNum=400
 
-CJ's service-fee page states it operates warehouses in the US and other regions, but it also says last-mile shipping from an overseas warehouse to the recipient should be checked with an agent or in Shipping Calculation. Published service-fee tables include fulfillment/warehouse fees and should not be mistaken for the per-SKU parcel shipping quote:
+CJ's service-fee page states it operates warehouses in the US and other regions, but this does not prove a particular SKU is stocked in a US warehouse:
 https://www.cjdropshipping.com/service-fee
 
-Current public catalog category results show a **Ship From** filter with United States among the available regions. This confirms the catalog has a US-origin filter, not that the exact 6A cable SKU is currently available in a US warehouse. Select the US filter and inspect the product's regional inventory for the exact variant before treating it as US stock.
-
-### What to do inside the CJ account
-
-1. Sign in to CJdropshipping.
-2. Open the exact 6A cable product page above.
-3. Select the intended variant (start with 1 meter).
-4. Select shipping destination United States and enter ZIP **34946** where the calculator requests the destination.
-5. Check the shipping method, shipping charge, processing time, and estimated delivery window.
-6. Check regional inventory / Ship From and confirm that the selected variant has positive US warehouse stock. If only factory/China stock is shown, do not label it US-warehouse fulfillment.
-7. Capture a screenshot of the quote and stock panel for review. Do not place an order or pay.
-
-If CJ's page will not display the destination calculator while signed out, the user must complete these steps in their own signed-in session; do not share passwords or API secrets in chat.
+The catalog has a Ship From filter that includes United States. For this exact cable variant, the user saw China only. Do not describe this offer as US-warehouse fulfillment.
 
 ## Competitor price context
 
@@ -72,28 +58,32 @@ These are reference prices for different branded products, not proof of equivale
 
 ## Preliminary decision
 
-1. Best lead to investigate first: 6A dual USB-C cable, advertised 120W, due to low catalog item price and bundle potential.
-2. Second lead: 3.1A cable, but only if a useful multi-pack can be sourced and its specifications are clear.
-3. Third lead: magnetic rotating cable, as a possible differentiated offer; sample testing is essential.
-4. Do not prioritize the $11.98 organizer at the current target selling price without a bundle or higher-price strategy.
+1. The 6A dual USB-C cable remains a lead for further evaluation because the confirmed item-plus-shipping cost is $5.97 and the displayed delivery estimate is 4–8 days.
+2. Its China-only fulfillment is a drawback relative to the preferred US-warehouse model. Compare other suppliers and SKUs before selecting it.
+3. Second lead: 3.1A cable, only if a useful multi-pack can be sourced and its specifications are clear.
+4. Third lead: magnetic rotating cable, as a possible differentiated offer; sample testing is essential.
+5. Do not prioritize the $11.98 organizer at the current target selling price without a bundle or higher-price strategy.
 
 ## Profit screen
 
 The initial Autobot calculator uses planning assumptions of 2.9% + $0.30 payment processing and a 5% refund reserve by default. These are placeholders, not a confirmed Shopify/payment quote. Advertising is currently $0 only because no paid marketing is planned in the initial calculation.
 
-For a $15.99 sale with no customer shipping charge, these assumptions leave approximately $14.43 after estimated payment fee and refund reserve, before supplier cost, supplier shipping, advertising, and software allocation. To preserve at least $5 estimated net profit, supplier item cost plus supplier shipping must therefore be no more than approximately $9.43, assuming no advertising or platform allocation. This is a mathematical ceiling, not a verified supplier quote.
+For a $15.99 sale with no customer shipping charge:
+- Supplier item + shipping: $5.97.
+- Estimated payment fee (2.9% + $0.30): about $0.76.
+- Estimated 5% refund reserve: about $0.80.
+- Estimated contribution after these assumptions: **about $8.46** before advertising, software allocation, tax effects, and any other costs.
 
-Using the unconfirmed $5.24 shipping snapshot and the $0.66 1-meter item price would imply about $5.90 landed supplier cost and roughly $8.53 estimated contribution after the payment-fee and reserve assumptions, before ads, software allocation, tax effects, and any other costs. This is only an illustrative scenario; it is **not** a verified quote for ZIP 34946 or proof of US warehouse fulfillment.
+This is a planning estimate, not guaranteed profit. It assumes the $0.66 variant price applies to the selected order and the $5.31 shipping rate remains available.
 
-## Required manual checks before spending
+## Required checks before spending
 
-For each exact SKU:
-- Select ship-from United States and verify stock is actually available there.
-- Enter ZIP **34946** in the supplier shipping calculator and record the exact quote.
-- Record item cost, shipping, processing time, delivery estimate, and tracking method.
-- Ask the supplier to confirm the return/replacement process and who pays return shipping.
+- Recheck exact SKU, variant, stock and ZIP 34946 shipping at order time.
+- Record shipping method, processing time, delivery estimate and tracking method.
+- Ask CJ to confirm the return/replacement process and who pays return shipping.
 - Order one sample only after landed cost and terms look viable.
 - Test the cable with compatible devices and a USB-C power meter; do not repeat wattage claims unless validated.
+- Compare at least two alternative suppliers, including a verified US-warehouse option if available.
 - Keep all ordering and Shopify publishing manual.
 
 No supplier order was placed. No Shopify store was created. No supplier API/catalog integration is active yet.
