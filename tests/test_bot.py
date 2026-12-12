@@ -165,7 +165,7 @@ class LocalPickupTests(unittest.TestCase):
             return {"count":2,"items":[{"title":"Same watch","price":99.99,"shipping":0,
                                          "url":"https://www.ebay.com/itm/1"}]}
         with tempfile.TemporaryDirectory() as td, patch.dict(os.environ,{"SOLDCOMPS_API_KEY":"test-key","EBAY_CLIENT_ID":"id","EBAY_CLIENT_SECRET":"secret"}), patch("bot.ebay_token",return_value="fake"):
-            report=bot.analyze_manual_product(args,self.cfg,os.path.join(td,"db.sqlite"),
+            report=bot.analyze_manual_product(args,{"min_net_profit":15,"sold_comps":{"minimum_sales":5}},os.path.join(td,"db.sqlite"),
                 sold_lookup=sold_lookup,active_lookup=active_lookup)
         self.assertTrue(report["verified"])
         self.assertEqual(report["sold_p25"],50)
@@ -181,7 +181,7 @@ class LocalPickupTests(unittest.TestCase):
         comps={"validated_count":2,"provider_count":2,"window_days":90,
                "stats":{"p25":30,"median":35}}
         with tempfile.TemporaryDirectory() as td, patch.dict(os.environ,{"SOLDCOMPS_API_KEY":"test-key"}):
-            report=bot.analyze_manual_product(args,self.cfg,os.path.join(td,"db.sqlite"),
+            report=bot.analyze_manual_product(args,{"min_net_profit":15,"sold_comps":{"minimum_sales":5}},os.path.join(td,"db.sqlite"),
                 sold_lookup=lambda *a,**k:comps,active_lookup=lambda *a,**k:{"count":0,"items":[]})
         self.assertFalse(report["verified"])
         self.assertIsNone(report["conservative_profit"])
