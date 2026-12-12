@@ -64,6 +64,25 @@ def parse_feed(xml_text):
                     "price":price,"published":(item.findtext("pubDate") or "").strip()})
     return out
 
+def send_scan_status(total_candidates, new_candidates, webhook=WEBHOOK):
+    """Send a Discord heartbeat when a scan finds no new deals."""
+    if not webhook:
+        raise RuntimeError("DISCORD_WEBHOOK_URL is missing")
+    skipped = total_candidates - new_candidates
+    message = (
+        "Autobot Amazon scan completed: no new qualifying deals this run. "
+        f"Feed entries: {total_candidates}; previously seen: {skipped}. "
+        "The scanner is running normally and will check again in about 30 minutes."
+    )
+    response = requests.post(
+        webhook,
+        json={"content": message},
+        headers={"User-Agent": "Autobot-Resale-Assistant/2.1"},
+        timeout=20,
+    )
+    response.raise_for_status()
+
+
 def send_alerts(deals):
     if not deals: return
     deals = rank_candidates(deals)
@@ -94,7 +113,10 @@ def main():
     candidates=rank_candidates(parse_feed(r.text))
     fresh=[d for d in candidates if d["id"] not in seen]
     logging.info("Amazon-linked feed entries: %d; new candidates: %d",len(candidates),len(fresh))
-    send_alerts(fresh)
+    if fresh:
+        send_alerts(fresh)
+    else:
+        send_scan_status(len(candidates), len(fresh))
     seen.update(d["id"] for d in fresh)
     save_seen(seen)
 
