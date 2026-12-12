@@ -207,8 +207,9 @@ def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
     )
     response.raise_for_status()
     data = response.json()
-    # Cache only a structurally valid response with item-level support.
-    validate_sold_comp_response(data, query, minimum_sales=minimum_sales)
+    # Cache only a structurally valid response with item-level support, and
+    # return the validated summary (not the raw provider aggregates).
+    validated = validate_sold_comp_response(data, query, minimum_sales=minimum_sales)
     stats = data.get("stats") or {}
     if "count" not in data or not isinstance(stats, dict):
         raise ValueError("Sold comps response is missing sales statistics")
@@ -225,4 +226,4 @@ def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
                ON CONFLICT(usage_date) DO UPDATE SET lookups=lookups+1""",
             (today,),
         )
-    return data
+    return validated
