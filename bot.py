@@ -183,7 +183,7 @@ def run_ebay(cfg,db):
         try:
             comps=sold_comps.lookup_sold_comps(
                 candidate["title"],comps_key,db,limit=limit,days=days,
-                max_daily_lookups=max_daily,
+                max_daily_lookups=max_daily,cache_days=cache_days,
             )
         except sold_comps.DailyLookupLimit as exc:
             log.info("%s; %d candidates remain queued for later scans",exc,len(sold_comps.queued_items(db)))
