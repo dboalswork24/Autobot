@@ -25,6 +25,7 @@ class AutobotTests(unittest.TestCase):
         d=bot.manual_deal(a,self.cfg)
         self.assertEqual(d["source"],"Amazon")
         self.assertEqual(d["verdict"],"MEETS PROFIT TARGET")
+        self.assertIn("UNVERIFIED ESTIMATE",d["price_verification"])
     def test_manual_deal_calculates_verdict(self):
         a=Namespace(title="Controller",url="https://example.com/item",source="Facebook Marketplace",purchase_price=5,resale_price=40,inbound_shipping=0,outbound_shipping=7,packing_cost=1,fee_rate=.136,fixed_fee=.4)
         self.assertEqual(bot.manual_deal(a,self.cfg)["verdict"],"MEETS PROFIT TARGET")
