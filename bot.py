@@ -90,8 +90,14 @@ def score_deal(deal, min_profit=15):
     score+=min(20,sales/20*20)
     if str(deal.get("price_verification","")).startswith("VERIFIED SOLD COMPS"):
         score+=10
+    verified = str(deal.get("price_verification","")).startswith("VERIFIED SOLD COMPS")
     score=int(round(min(100,score)))
-    label="Strong" if score>=75 else "Good" if score>=55 else "Review"
+    # Profit projections without clean sold evidence are leads, not verified deals.
+    if not verified:
+        score=min(score,54)
+        label="Unverified"
+    else:
+        label="Strong" if score>=75 else "Good" if score>=55 else "Review"
     return {**deal,"quality_score":score,"quality_label":label}
 
 def rank_deals(deals, min_profit=15):
@@ -118,7 +124,8 @@ def send_discord(url,deals):
               {"name":"DEAL QUALITY","value":f"{d.get('quality_label','Needs review')} — {d.get('quality_score',0)}/100","inline":False}]})
             if d.get("sold_comp_count") is not None:
                 embeds[-1]["fields"].extend([
-                    {"name":"Recent sold comps","value":f"{d['sold_comp_count']} matching sales / {d.get('sold_comp_days',90)} days","inline":True},
+                    {"name":"Clean sold matches","value":f"{d['sold_comp_count']} / {d.get('sold_comp_days',90)} days","inline":True},
+                    {"name":"Provider result count","value":str(d.get('sold_comp_provider_count',d['sold_comp_count'])),"inline":True},
                     {"name":"Conservative resale (25th percentile)","value":f"${d['sold_comp_p25']:.2f}","inline":True},
                     {"name":"Sold median","value":f"${d['sold_comp_median']:.2f}","inline":True},
                     {"name":"Data source","value":"[SoldComps.io](https://www.soldcomps.io)","inline":False},
@@ -208,7 +215,7 @@ def run_ebay(cfg,db):
     sold_comps.init_storage(db)
     queued_ids={item_id for item_id,_ in sold_comps.queued_items(db)}
     for t in cfg["targets"]:
-        items=ebay_search(token,t["query"],cfg); log.info("Scanned %s: %d listings",t["name"],len(items))
+        items=ebay_search(token,t["query"],cfg); scanned_count+=len(items); log.info("Scanned %s: %d listings",t["name"],len(items))
         for item in items:
             iid=str(item.get("itemId","")).strip()
             if not iid or iid in checked or is_seen(iid,db) or iid in queued_ids: continue
@@ -240,7 +247,7 @@ def run_ebay(cfg,db):
             break
         if not comps:
             sold_comps.complete(iid,db); mark_seen([iid],db); processed+=1; continue
-        count=int(comps.get("count",0)); stats=comps.get("stats") or {}
+        count=int(comps.get("validated_count",0)); stats=comps.get("stats") or {}
         if count<min_sales:
             log.info("Skipping %s: only %d matching sold comps (need %d)",candidate["title"],count,min_sales)
             sold_comps.complete(iid,db); mark_seen([iid],db); processed+=1; continue
@@ -254,7 +261,7 @@ def run_ebay(cfg,db):
             candidate["packing_cost"],candidate["fee_rate"],candidate["fixed_fee"],purchase_tax=candidate["purchase_tax"])
         if p["net_profit"]>=float(cfg["min_net_profit"]):
             deal={"item_id":iid,"source":"eBay","title":candidate["title"],"url":candidate["url"],**p,
-              "price_verification":"VERIFIED SOLD COMPS — at least five clean, matching completed-sale examples","sold_comp_count":count,"sold_comp_days":int(comps.get("window_days",days)),
+              "price_verification":"VERIFIED SOLD COMPS — clean item-level matches from SoldComps.io; independently review before purchase","sold_comp_count":count,"sold_comp_provider_count":int(comps.get("provider_count",comps.get("count",0))),"sold_comp_days":int(comps.get("window_days",days)),
               "sold_comp_p25":conservative,"sold_comp_median":median}
             found.append(deal)
             alerted+=1
