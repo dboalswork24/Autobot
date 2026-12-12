@@ -155,7 +155,7 @@ def run_ebay(cfg,db):
                 iid=str(item.get("itemId","")).strip()
                 if not iid or iid in checked or is_seen(iid,db): continue
                 checked.add(iid); d=estimate_candidate(item,t,cfg)
-                if d: found.append(d)
+                if d:\n                    d["price_verification"]="UNVERIFIED ESTIMATE — legacy resale assumption; no sold-comps check"\n                    found.append(d)
         if found:
             send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),found)
             mark_seen([d["item_id"] for d in found],db)
@@ -210,7 +210,7 @@ def run_ebay(cfg,db):
             candidate["packing_cost"],candidate["fee_rate"],candidate["fixed_fee"])
         if p["net_profit"]>=float(cfg["min_net_profit"]):
             deal={"source":"eBay","title":candidate["title"],"url":candidate["url"],**p,
-              "sold_comp_count":count,"sold_comp_days":int(comps.get("window_days",days)),
+              "price_verification":"VERIFIED SOLD COMPS — provider returned matching completed-sale data","sold_comp_count":count,"sold_comp_days":int(comps.get("window_days",days)),
               "sold_comp_p25":conservative,"sold_comp_median":median}
             send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),[deal])
             alerted+=1
