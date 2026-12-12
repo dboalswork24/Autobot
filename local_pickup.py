@@ -32,44 +32,59 @@ def _percentile(values, fraction):
     return ordered[low] + (ordered[high] - ordered[low]) * (position - low)
 
 
+SUPPORTED_SOLD_MARKETPLACES = {"ebay", "mercari", "whatnot", "facebook_marketplace"}
+AGGREGATOR_OR_RETAIL_SOURCES = {"pricecharting", "soldcomps", "gamestop", "game_stop"}
+
+
 def summarize_item(item, minimum_sales=5, minimum_sources=2):
     title = str(item.get("title", "")).strip()
     if not title:
         raise ValueError("Every lot item needs a title")
-    observations = []
-    source_names = set()
-    for source, prices in (item.get("sold_prices_by_source") or {}).items():
-        source = str(source).strip()
-        if not source or not isinstance(prices, list):
+    observations, seen_records, rejected_sources = [], set(), set()
+    for sale in item.get("sold_sales", []):
+        if not isinstance(sale, dict):
             continue
-        valid_prices = []
-        for value in prices:
-            try:
-                price = float(value)
-            except (TypeError, ValueError):
-                continue
-            if math.isfinite(price) and price > 0:
-                valid_prices.append(round(price, 2))
-        if valid_prices:
-            source_names.add(source)
-            observations.extend(valid_prices)
-    verified = len(observations) >= minimum_sales and len(source_names) >= minimum_sources
-    if observations:
+        marketplace = str(sale.get("marketplace", "")).strip().lower()
+        if marketplace in AGGREGATOR_OR_RETAIL_SOURCES:
+            rejected_sources.add(marketplace)
+            continue
+        if marketplace not in SUPPORTED_SOLD_MARKETPLACES:
+            if marketplace:
+                rejected_sources.add(marketplace)
+            continue
+        sale_url = str(sale.get("sale_url", "")).strip()
+        sold_at = str(sale.get("sold_at", "")).strip()
+        if not _valid_https(sale_url) or not sold_at:
+            continue
+        try:
+            price = float(sale.get("price"))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(price) or price <= 0:
+            continue
+        key = sale_url.rstrip("/").lower()
+        if key in seen_records:
+            continue
+        seen_records.add(key)
+        observations.append({"marketplace": marketplace, "price": round(price, 2)})
+    marketplaces = {sale["marketplace"] for sale in observations}
+    prices = [sale["price"] for sale in observations]
+    verified = len(prices) >= minimum_sales and len(marketplaces) >= minimum_sources
+    if prices:
         return {
-            "title": title,
-            "sale_count": len(observations),
-            "source_count": len(source_names),
-            "sources": sorted(source_names),
-            "median": round(statistics.median(observations), 2),
-            "p25": round(_percentile(observations, 0.25), 2),
-            "p75": round(_percentile(observations, 0.75), 2),
+            "title": title, "sale_count": len(prices), "source_count": len(marketplaces),
+            "sources": sorted(marketplaces), "rejected_sources": sorted(rejected_sources),
+            "median": round(statistics.median(prices), 2),
+            "p25": round(_percentile(prices, 0.25), 2),
+            "p75": round(_percentile(prices, 0.75), 2),
             "verified": verified,
-            "status": "MULTI-SOURCE SOLD DATA" if verified else "LIMITED SOLD DATA",
+            "status": "MULTI-MARKETPLACE COMPLETED SALES" if verified else "LIMITED COMPLETED-SALE DATA",
         }
     return {
         "title": title, "sale_count": 0, "source_count": 0, "sources": [],
+        "rejected_sources": sorted(rejected_sources),
         "median": None, "p25": None, "p75": None, "verified": False,
-        "status": "NO SOLD DATA — DO NOT TREAT AS VERIFIED",
+        "status": "NO QUALIFYING COMPLETED SALES — NOT VERIFIED",
     }
 
 
@@ -140,10 +155,10 @@ def evaluate_bundle(listing_url, purchase_price, items, *, target_profit=15,
             "ASKING PRICE EXCEEDS SAFE OFFER"
         ),
         "method_note": (
-            "Only manually supplied completed-sale observations are counted. "
-            "P25 is used only when an item has at least the required sales from "
-            "the required number of independent named sources. Missing items "
-            "are excluded from verified gross, not guessed."
+            "Only manually supplied, individually traceable completed-sale records from supported marketplaces are counted. "
+            "Each record needs a marketplace, HTTPS sale URL, sale date, and price. "
+            "PriceCharting, SoldComps, retail prices, active listings, and unknown sources do not count as independent marketplaces. "
+            "P25 is used only when an item meets the sale-count and distinct-marketplace thresholds. Missing items are excluded, not guessed."
         ),
     }
 
@@ -169,7 +184,7 @@ def discord_message(report):
             f"P25 ${item['p25']:.2f}, median ${item['median']:.2f}"
         )
         lines.append(f"• {item['title']}: {item['status']} ({prices})")
-    lines.extend(["", report["method_note"], "No purchases were made. Verify condition, edition, and sale records before buying."])
+    lines.extend(["", report["method_note"], "No purchases were made. Verify condition, edition, sale URLs, sale dates, and marketplace records before buying."])
     return "\n".join(lines)
 
 
