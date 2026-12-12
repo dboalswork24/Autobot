@@ -31,16 +31,18 @@ def mark_seen(ids, path):
     now = datetime.now(timezone.utc).isoformat()
     with sqlite3.connect(path) as c: c.executemany("INSERT OR IGNORE INTO seen VALUES (?,?)", [(i,now) for i in ids])
 
-def calculate_profit(purchase_price, resale_price, inbound_shipping=0, outbound_shipping=0, packing_cost=0, fee_rate=.136, fixed_fee=.40):
-    vals=(purchase_price,resale_price,inbound_shipping,outbound_shipping,packing_cost,fee_rate,fixed_fee)
+def calculate_profit(purchase_price, resale_price, inbound_shipping=0, outbound_shipping=0, packing_cost=0, fee_rate=.136, fixed_fee=.40, purchase_tax=0):
+    vals=(purchase_price,resale_price,inbound_shipping,outbound_shipping,packing_cost,fee_rate,fixed_fee,purchase_tax)
     if any(not math.isfinite(x) or x<0 for x in vals) or fee_rate>1: raise ValueError("Costs and fee rate must be finite and non-negative; fee rate cannot exceed 1")
     landed=purchase_price+inbound_shipping
+    acquisition=landed+purchase_tax
     fee=resale_price*fee_rate+fixed_fee
-    total=landed+outbound_shipping+packing_cost+fee
+    total=acquisition+outbound_shipping+packing_cost+fee
     net=round(resale_price-total,2)
     return {"purchase_price":round(purchase_price,2),"inbound_shipping":round(inbound_shipping,2),"landed_cost":round(landed,2),
+      "purchase_tax":round(purchase_tax,2),"acquisition_cost":round(acquisition,2),
       "resale_price":round(resale_price,2),"marketplace_fee":round(fee,2),"outbound_shipping":round(outbound_shipping,2),
-      "packing_cost":round(packing_cost,2),"total_cost":round(total,2),"net_profit":net,"roi":round(net/landed*100,1) if landed else 0}
+      "packing_cost":round(packing_cost,2),"total_cost":round(total,2),"net_profit":net,"roi":round(net/acquisition*100,1) if acquisition else 0}
 
 def estimate_candidate(item, target, cfg):
     iid=str(item.get("itemId","")).strip(); title=(item.get("title") or "").strip()
@@ -52,7 +54,7 @@ def estimate_candidate(item, target, cfg):
     except (TypeError,ValueError,KeyError): return None
     landed=buy+inbound
     if buy<=0 or not float(cfg["buy_in_min"])<=landed<=float(cfg["buy_in_max"]): return None
-    p=calculate_profit(buy,float(target["resale"]),inbound,float(target["ship_out"]),float(cfg.get("packing_cost",1)),float(cfg.get("selling_fee_rate",.136)),float(cfg.get("fixed_fee",.40)))
+    p=calculate_profit(buy,float(target["resale"]),inbound,float(target["ship_out"]),float(cfg.get("packing_cost",1)),float(cfg.get("selling_fee_rate",.136)),float(cfg.get("fixed_fee",.40)),purchase_tax=buy*float(cfg.get("purchase_tax_rate",0)))
     if p["net_profit"]<float(cfg["min_net_profit"]): return None
     return {"item_id":iid,"source":"eBay","target":target["name"],"title":title,"url":item.get("itemWebUrl",""),**p}
 
@@ -64,7 +66,7 @@ def is_https_url(url):
 def manual_deal(args,cfg):
     if not args.title.strip(): raise ValueError("A product title is required")
     if not is_https_url(args.url): raise ValueError("Listing URL must be a valid HTTPS link")
-    p=calculate_profit(args.purchase_price,args.resale_price,args.inbound_shipping,args.outbound_shipping,args.packing_cost,args.fee_rate,args.fixed_fee)
+    p=calculate_profit(args.purchase_price,args.resale_price,args.inbound_shipping,args.outbound_shipping,args.packing_cost,args.fee_rate,args.fixed_fee,args.purchase_tax)
     return {"source":args.source,"title":args.title.strip(),"url":args.url,"price_verification":"UNVERIFIED ESTIMATE — user-entered resale price; no sold-comps check",**p,
       "verdict":"MEETS PROFIT TARGET" if p["net_profit"]>=float(cfg["min_net_profit"]) else "BELOW PROFIT TARGET"}
 
@@ -78,8 +80,27 @@ def record_deal(deal_id,d,path):
         cur=c.execute("INSERT OR IGNORE INTO deals VALUES (?,?,?,?,?,?,?,?)",(deal_id,d["source"],d["title"],d["purchase_price"],d["resale_price"],d["net_profit"],"alerted",datetime.now(timezone.utc).isoformat()))
         return cur.rowcount==1
 
+def score_deal(deal, min_profit=15):
+    """Transparent 0-100 screening score; not a prediction of sale probability."""
+    profit=max(0.0,float(deal.get("net_profit",0)))
+    roi=max(0.0,float(deal.get("roi",0)))
+    sales=max(0,int(deal.get("sold_comp_count",0) or 0))
+    score=min(40,profit/max(float(min_profit),1)*20)
+    score+=min(30,roi/100*30)
+    score+=min(20,sales/20*20)
+    if str(deal.get("price_verification","")).startswith("VERIFIED SOLD COMPS"):
+        score+=10
+    score=int(round(min(100,score)))
+    label="Strong" if score>=75 else "Good" if score>=55 else "Review"
+    return {**deal,"quality_score":score,"quality_label":label}
+
+def rank_deals(deals, min_profit=15):
+    return sorted((score_deal(d,min_profit) for d in deals),
+                  key=lambda d:(-d["quality_score"],-d.get("net_profit",0)))
+
 def send_discord(url,deals):
     if not url: raise RuntimeError("DISCORD_WEBHOOK_URL is missing")
+    deals=rank_deals(deals)
     headers={"User-Agent":"Autobot-Resale-Assistant/2.0 (GitHub Actions)"}
     # Discord allows 10 embeds per message; batching does not impose a daily alert cap.
     for i in range(0,len(deals),10):
@@ -89,10 +110,12 @@ def send_discord(url,deals):
               "color":3066993 if d["net_profit"]>=10 else 15105570,"fields":[
               {"name":"PRICE VERIFICATION","value":d.get("price_verification","UNVERIFIED ESTIMATE"),"inline":false},
               {"name":"Buy + inbound","value":f"${d['landed_cost']:.2f}","inline":True},
+              {"name":"Purchase tax","value":f"${d.get('purchase_tax',0):.2f}","inline":True},
               {"name":"Expected resale","value":f"${d['resale_price']:.2f}","inline":True},
               {"name":"Estimated net","value":f"${d['net_profit']:.2f} ({d['roi']:.1f}% ROI)","inline":True},
               {"name":"Marketplace fee","value":f"${d['marketplace_fee']:.2f}","inline":True},
-              {"name":"Shipping + packing","value":f"${d['outbound_shipping']+d['packing_cost']:.2f}","inline":True}]})
+              {"name":"Shipping + packing","value":f"${d['outbound_shipping']+d['packing_cost']:.2f}","inline":True},
+              {"name":"DEAL QUALITY","value":f"{d.get('quality_label','Needs review')} — {d.get('quality_score',0)}/100","inline":False}]})
             if d.get("sold_comp_count") is not None:
                 embeds[-1]["fields"].extend([
                     {"name":"Recent sold comps","value":f"{d['sold_comp_count']} matching sales / {d.get('sold_comp_days',90)} days","inline":True},
@@ -138,6 +161,7 @@ def sold_comp_candidate(item, target, cfg):
       "target":target["name"],"purchase_price":buy,"inbound_shipping":inbound,
       "outbound_shipping":float(target["ship_out"]),
       "packing_cost":float(cfg.get("packing_cost",1)),
+      "purchase_tax":buy*float(cfg.get("purchase_tax_rate",0)),
       "fee_rate":float(cfg.get("selling_fee_rate",.136)),
       "fixed_fee":float(cfg.get("fixed_fee",.40))}
 
@@ -210,12 +234,12 @@ def run_ebay(cfg,db):
             sold_comps.complete(iid,db); mark_seen([iid],db); processed+=1; continue
         p=calculate_profit(candidate["purchase_price"],conservative,
             candidate["inbound_shipping"],candidate["outbound_shipping"],
-            candidate["packing_cost"],candidate["fee_rate"],candidate["fixed_fee"])
+            candidate["packing_cost"],candidate["fee_rate"],candidate["fixed_fee"],purchase_tax=candidate["purchase_tax"])
         if p["net_profit"]>=float(cfg["min_net_profit"]):
             deal={"source":"eBay","title":candidate["title"],"url":candidate["url"],**p,
               "price_verification":"VERIFIED SOLD COMPS — provider returned matching completed-sale data","sold_comp_count":count,"sold_comp_days":int(comps.get("window_days",days)),
               "sold_comp_p25":conservative,"sold_comp_median":median}
-            send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),[deal])
+            found.append(deal)
             alerted+=1
             log.info("Sold-comp-qualified alert sent: %s; %d sales; conservative resale $%.2f; estimated net $%.2f",
                 candidate["title"],count,conservative,p["net_profit"])
@@ -223,6 +247,8 @@ def run_ebay(cfg,db):
             log.info("Rejected %s: conservative sold-comp estimate gives $%.2f net (target $%.2f)",
                 candidate["title"],p["net_profit"],float(cfg["min_net_profit"]))
         sold_comps.complete(iid,db); mark_seen([iid],db); processed+=1
+    if found:
+        send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),found)
     log.info("eBay sold-comps scan complete; processed %d queued candidates, sent %d qualified alerts; max %d new sold lookups/day",
         processed,alerted,max_daily)
     return 0
@@ -232,7 +258,7 @@ def main():
     p.add_argument("--config",default="config.yaml"); p.add_argument("--db",default=os.getenv("DB_PATH","seen_listings.db"))
     p.add_argument("--manual-deal",action="store_true"); p.add_argument("--source",choices=("Amazon","Facebook Marketplace","Local pickup","Other"),default="Other")
     p.add_argument("--title",default=""); p.add_argument("--url",default="")
-    for arg,default in (("purchase-price",0),("resale-price",0),("inbound-shipping",0),("outbound-shipping",0),("packing-cost",1),("fee-rate",.136),("fixed-fee",.40)):
+    for arg,default in (("purchase-price",0),("resale-price",0),("inbound-shipping",0),("outbound-shipping",0),("packing-cost",1),("fee-rate",.136),("fixed-fee",.40),("purchase-tax",0)):
         p.add_argument("--"+arg,type=float,default=default)
     a=p.parse_args()
     # Map CLI names to Python attributes.
