@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlparse
 import base64
 import requests, yaml
+import sold_comps
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger("autobot")
@@ -91,6 +92,13 @@ def send_discord(url,deals):
               {"name":"Estimated net","value":f"${d['net_profit']:.2f} ({d['roi']:.1f}% ROI)","inline":True},
               {"name":"Marketplace fee","value":f"${d['marketplace_fee']:.2f}","inline":True},
               {"name":"Shipping + packing","value":f"${d['outbound_shipping']+d['packing_cost']:.2f}","inline":True}]})
+            if d.get("sold_comp_count") is not None:
+                embeds[-1]["fields"].extend([
+                    {"name":"Recent sold comps","value":f"{d['sold_comp_count']} matching sales / {d.get('sold_comp_days',90)} days","inline":True},
+                    {"name":"Conservative resale (25th percentile)","value":f"${d['sold_comp_p25']:.2f}","inline":True},
+                    {"name":"Sold median","value":f"${d['sold_comp_median']:.2f}","inline":True},
+                    {"name":"Data source","value":"[SoldComps.io](https://www.soldcomps.io)","inline":False},
+                ])
         r=requests.post(url,json={"content":f"Autobot found {len(batch)} potential resale deal(s). Verify sold comps, condition, fees and availability before buying.","embeds":embeds},headers=headers,timeout=20)
         r.raise_for_status()
 
@@ -115,22 +123,106 @@ def ebay_search(token,query,cfg):
       params={"q":query,"filter":f"buyingOptions:{{FIXED_PRICE}},price:[{cfg['buy_in_min']}..{cfg['buy_in_max']}],priceCurrency:USD,itemLocationCountry:US","sort":"newlyListed","limit":min(int(cfg.get("results_per_target",50)),200)},timeout=25)
     r.raise_for_status(); return r.json().get("itemSummaries",[])
 
+def sold_comp_candidate(item, target, cfg):
+    iid=str(item.get("itemId","")).strip(); title=(item.get("title") or "").strip()
+    if not iid or not title or any(w in title.lower() for w in EXCLUDE): return None
+    try:
+        price=item.get("price") or {}; ships=item.get("shippingOptions") or []
+        if price.get("currency","USD")!="USD" or not ships or "value" not in (ships[0].get("shippingCost") or {}): return None
+        buy=float(price["value"]); inbound=float(ships[0]["shippingCost"]["value"])
+    except (TypeError,ValueError,KeyError): return None
+    landed=buy+inbound
+    if buy<=0 or not float(cfg["buy_in_min"])<=landed<=float(cfg["buy_in_max"]): return None
+    return {"item_id":iid,"title":title,"url":item.get("itemWebUrl",""),
+      "target":target["name"],"purchase_price":buy,"inbound_shipping":inbound,
+      "outbound_shipping":float(target["ship_out"]),
+      "packing_cost":float(cfg.get("packing_cost",1)),
+      "fee_rate":float(cfg.get("selling_fee_rate",.136)),
+      "fixed_fee":float(cfg.get("fixed_fee",.40))}
+
+
 def run_ebay(cfg,db):
     cid=os.getenv("EBAY_CLIENT_ID","").strip(); secret=os.getenv("EBAY_CLIENT_SECRET","").strip()
     if not cid or not secret:
         log.warning("eBay scan skipped: API credentials not configured. Local deal intake remains available."); return 0
     init_db(db); token=ebay_token(cid,secret); found=[]; checked=set()
+    comps_key=os.getenv("SOLDCOMPS_API_KEY","").strip()
+    if not comps_key:
+        log.warning("SOLDCOMPS_API_KEY is not configured; using legacy resale assumptions. Add the GitHub secret to enable sold-price checks.")
+        for t in cfg["targets"]:
+            items=ebay_search(token,t["query"],cfg); log.info("Scanned %s: %d listings",t["name"],len(items))
+            for item in items:
+                iid=str(item.get("itemId","")).strip()
+                if not iid or iid in checked or is_seen(iid,db): continue
+                checked.add(iid); d=estimate_candidate(item,t,cfg)
+                if d: found.append(d)
+        if found:
+            send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),found)
+            mark_seen([d["item_id"] for d in found],db)
+        log.info("eBay scan complete; sent %d legacy-estimate alerts; no daily cap",len(found)); return 0
+
+    sold_comps.init_storage(db)
+    queued_ids={item_id for item_id,_ in sold_comps.queued_items(db)}
     for t in cfg["targets"]:
         items=ebay_search(token,t["query"],cfg); log.info("Scanned %s: %d listings",t["name"],len(items))
         for item in items:
             iid=str(item.get("itemId","")).strip()
-            if not iid or iid in checked or is_seen(iid,db): continue
-            checked.add(iid); d=estimate_candidate(item,t,cfg)
-            if d: found.append(d)
-    if found:
-        send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),found)
-        mark_seen([d["item_id"] for d in found],db)
-    log.info("eBay scan complete; sent %d alerts; no daily cap",len(found)); return 0
+            if not iid or iid in checked or is_seen(iid,db) or iid in queued_ids: continue
+            checked.add(iid); candidate=sold_comp_candidate(item,t,cfg)
+            if candidate:
+                sold_comps.enqueue(iid,candidate,db); queued_ids.add(iid)
+
+    sold_cfg=cfg.get("sold_comps",{}) or {}
+    max_daily=int(sold_cfg.get("max_lookups_per_day",2))
+    min_sales=int(sold_cfg.get("minimum_sales",5))
+    limit=int(sold_cfg.get("results_limit",10))
+    days=int(sold_cfg.get("lookback_days",90))
+    cache_days=int(sold_cfg.get("cache_days",30))
+    processed=0; alerted=0
+    for iid,candidate in sold_comps.queued_items(db):
+        try:
+            comps=sold_comps.lookup_sold_comps(
+                candidate["title"],comps_key,db,limit=limit,days=days,
+                max_daily_lookups=max_daily,
+            )
+        except sold_comps.DailyLookupLimit as exc:
+            log.info("%s; %d candidates remain queued for later scans",exc,len(sold_comps.queued_items(db)))
+            break
+        except requests.RequestException as exc:
+            log.warning("Sold-comps request failed for %s; keeping it queued: %s",candidate["title"],exc)
+            break
+        except (ValueError,KeyError,TypeError) as exc:
+            log.warning("Sold-comps data could not be used for %s; keeping it queued: %s",candidate["title"],exc)
+            break
+        if not comps:
+            sold_comps.complete(iid,db); mark_seen([iid],db); processed+=1; continue
+        count=int(comps.get("count",0)); stats=comps.get("stats") or {}
+        if count<min_sales:
+            log.info("Skipping %s: only %d matching sold comps (need %d)",candidate["title"],count,min_sales)
+            sold_comps.complete(iid,db); mark_seen([iid],db); processed+=1; continue
+        conservative=float(stats.get("p25") or stats.get("median") or 0)
+        median=float(stats.get("median") or 0)
+        if conservative<=0 or median<=0:
+            log.warning("Skipping %s: sold comps returned no usable price",candidate["title"])
+            sold_comps.complete(iid,db); mark_seen([iid],db); processed+=1; continue
+        p=calculate_profit(candidate["purchase_price"],conservative,
+            candidate["inbound_shipping"],candidate["outbound_shipping"],
+            candidate["packing_cost"],candidate["fee_rate"],candidate["fixed_fee"])
+        if p["net_profit"]>=float(cfg["min_net_profit"]):
+            deal={"source":"eBay","title":candidate["title"],"url":candidate["url"],**p,
+              "sold_comp_count":count,"sold_comp_days":int(comps.get("window_days",days)),
+              "sold_comp_p25":conservative,"sold_comp_median":median}
+            send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),[deal])
+            alerted+=1
+            log.info("Sold-comp-qualified alert sent: %s; %d sales; conservative resale $%.2f; estimated net $%.2f",
+                candidate["title"],count,conservative,p["net_profit"])
+        else:
+            log.info("Rejected %s: conservative sold-comp estimate gives $%.2f net (target $%.2f)",
+                candidate["title"],p["net_profit"],float(cfg["min_net_profit"]))
+        sold_comps.complete(iid,db); mark_seen([iid],db); processed+=1
+    log.info("eBay sold-comps scan complete; processed %d queued candidates, sent %d qualified alerts; max %d new sold lookups/day",
+        processed,alerted,max_daily)
+    return 0
 
 def main():
     p=argparse.ArgumentParser(description="Autobot multi-source resale deal assistant")
