@@ -30,6 +30,9 @@ jobs:
               config = yaml.safe_load(f)
           assert config["buy_in_min"] == 1
           assert config["buy_in_max"] == 30
-          assert config["min_net_profit"] == 8
-          print("Starter config validated.")
+          assert config["min_net_profit"] == 15
+          with open(".github/workflows/flip_bot.yml", encoding="utf-8") as f:
+              workflow = f.read()
+          assert 'cron: "*/30 * * * *"' in workflow
+          print("Starter config and 30-minute schedule validated.")
           PY
