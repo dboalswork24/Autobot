@@ -1,0 +1,109 @@
+name: Manual Product Research
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Where you found the product
+        required: true
+        type: choice
+        options:
+          - Sam's Club
+          - Walmart
+          - Costco
+          - Amazon
+          - Facebook Marketplace
+          - Local pickup
+          - Other
+      title:
+        description: Exact product name and model number (include UPC/model when known)
+        required: true
+        type: string
+      url:
+        description: Product or source listing URL (HTTPS)
+        required: true
+        type: string
+      condition:
+        description: Condition you plan to resell
+        required: true
+        default: new
+        type: choice
+        options:
+          - new
+          - used
+      purchase_price:
+        description: Your purchase price in USD
+        required: true
+        type: string
+      inbound_shipping:
+        description: Shipping to you in USD
+        required: true
+        default: "0"
+        type: string
+      purchase_tax:
+        description: Estimated purchase tax in USD
+        required: true
+        default: "0"
+        type: string
+      outbound_shipping:
+        description: Estimated shipping to buyer in USD
+        required: true
+        default: "7"
+        type: string
+      packing_cost:
+        description: Packing cost in USD
+        required: true
+        default: "1"
+        type: string
+      fee_rate:
+        description: Selling marketplace fee as decimal (eBay planning default 0.136)
+        required: true
+        default: "0.136"
+        type: string
+      fixed_fee:
+        description: Fixed selling fee in USD
+        required: true
+        default: "0.40"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run automated tests
+        run: python -m unittest discover -s tests -v
+      - name: Research submitted product and notify Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SOLDCOMPS_API_KEY: ${{ secrets.SOLDCOMPS_API_KEY }}
+          EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
+          EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
+          PRODUCT_SOURCE: ${{ inputs.source }}
+          PRODUCT_TITLE: ${{ inputs.title }}
+          PRODUCT_URL: ${{ inputs.url }}
+          PRODUCT_CONDITION: ${{ inputs.condition }}
+          PURCHASE_PRICE: ${{ inputs.purchase_price }}
+          INBOUND_SHIPPING: ${{ inputs.inbound_shipping }}
+          PURCHASE_TAX: ${{ inputs.purchase_tax }}
+          OUTBOUND_SHIPPING: ${{ inputs.outbound_shipping }}
+          PACKING_COST: ${{ inputs.packing_cost }}
+          FEE_RATE: ${{ inputs.fee_rate }}
+          FIXED_FEE: ${{ inputs.fixed_fee }}
+        run: |
+          python bot.py --manual-research \\
+            --source "$PRODUCT_SOURCE" --title "$PRODUCT_TITLE" --url "$PRODUCT_URL" \\
+            --condition "$PRODUCT_CONDITION" --purchase-price "$PURCHASE_PRICE" \\
+            --inbound-shipping "$INBOUND_SHIPPING" --purchase-tax "$PURCHASE_TAX" \\
+            --outbound-shipping "$OUTBOUND_SHIPPING" --packing-cost "$PACKING_COST" \\
+            --fee-rate "$FEE_RATE" --fixed-fee "$FIXED_FEE"
