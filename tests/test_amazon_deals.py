@@ -15,6 +15,20 @@ class AmazonFeedTests(unittest.TestCase):
         self.assertEqual(deals[0]["price"],19.99)
     def test_ignores_non_amazon_and_unrelated_deals(self):
         self.assertEqual(len(amazon_deals.parse_feed(RSS)),1)
+
+    def test_required_sale_price_covers_target_profit_and_costs(self):
+        # $20 buy + $15 target + $0.40 fixed fee + $1 packing + $7 shipping,
+        # grossed up for a 13.6% selling fee.
+        self.assertEqual(amazon_deals.required_sale_price(20), 50.23)
+
+    def test_unpriced_candidate_has_no_profit_screen(self):
+        self.assertIsNone(amazon_deals.required_sale_price(None))
+
+    def test_candidates_rank_by_required_resale_price(self):
+        deals = [{"price": 30}, {"price": 10}, {"price": None}]
+        ranked = amazon_deals.rank_candidates(deals)
+        self.assertEqual([d["price"] for d in ranked], [10, 30, None])
+
     def test_feed_entry_without_price_is_still_a_candidate(self):
         xml='<rss><channel><item><title>Amazon gaming controller</title><link>https://amazon.com/dp/B000000000</link><guid>x</guid></item></channel></rss>'
         deal=amazon_deals.parse_feed(xml)[0]
