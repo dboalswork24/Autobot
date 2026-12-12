@@ -143,4 +143,4 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: python dropship.py --input dropship-quote.json
       - name: Run dropshipping tests
-        run: python -m unittest tests.test_dropship -v
+        run: python -m unittest discover -s tests -p 'test_dropship.py' -v
