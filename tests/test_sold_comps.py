@@ -39,11 +39,26 @@ class SoldCompsTests(unittest.TestCase):
         cached = sold_comps.get_cached("Xbox controller", self.db)
         self.assertEqual(cached["count"], 8)
 
+    def test_sold_comps_requires_item_level_clean_matches(self):
+        data={"count":5,"stats":{"p25":30,"median":40,"currency":"USD"},
+              "items":[{"title":"Xbox Series X wireless controller","condition":"Pre-Owned",
+                        "flags":[],"sold_price":{"value":40,"currency":"USD"},
+                        "best_offer_price_known":True} for _ in range(5)]}
+        result=sold_comps.validate_sold_comp_response(data,"Xbox Series X wireless controller",5)
+        self.assertEqual(result["validated_count"],5)
+    def test_sold_comps_rejects_aggregate_only_or_mismatched_results(self):
+        data={"count":20,"stats":{"p25":30,"median":40,"currency":"USD"},"items":[]}
+        with self.assertRaises(ValueError):
+            sold_comps.validate_sold_comp_response(data,"Xbox Series X controller",5)
     def test_lookup_uses_api_and_caches_success(self):
         response = Mock()
         response.json.return_value = {
             "count": 8, "stats": {"median": 40, "p25": 32, "currency": "USD"},
-            "items": [],
+            "items": [
+                {"title":"Xbox Series X controller","condition":"Pre-Owned","flags":[],
+                 "sold_price":{"value":40,"currency":"USD"},"best_offer_price_known":True}
+                for _ in range(8)
+            ],
         }
         response.raise_for_status.return_value = None
         session = Mock()
