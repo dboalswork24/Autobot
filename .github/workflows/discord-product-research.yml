@@ -32,14 +32,14 @@ jobs:
           PRODUCT_CONDITION: ${{ github.event.client_payload.condition }}
           PURCHASE_PRICE: ${{ github.event.client_payload.purchase_price }}
           INBOUND_SHIPPING: ${{ github.event.client_payload.inbound_shipping }}
-          PURCHASE_TAX: ${{ github.event.client_payload.purchase_tax }}
-          OUTBOUND_SHIPPING: ${{ github.event.client_payload.outbound_shipping }}
-          PACKING_COST: ${{ github.event.client_payload.packing_cost }}
-          FEE_RATE: ${{ github.event.client_payload.fee_rate }}
-          FIXED_FEE: ${{ github.event.client_payload.fixed_fee }}
+          PURCHASE_TAX: ${{ github.event.client_payload.costs.purchase_tax }}
+          OUTBOUND_SHIPPING: ${{ github.event.client_payload.costs.outbound_shipping }}
+          PACKING_COST: ${{ github.event.client_payload.costs.packing_cost }}
+          FEE_RATE: ${{ github.event.client_payload.costs.fee_rate }}
+          FIXED_FEE: ${{ github.event.client_payload.costs.fixed_fee }}
           DESTINATION_ZIP: ${{ github.event.client_payload.destination_zip }}
           INBOUND_SHIPPING_STATUS: ${{ github.event.client_payload.inbound_shipping_status }}
-          PURCHASE_TAX_RATE: ${{ github.event.client_payload.purchase_tax_rate }}
+          PURCHASE_TAX_RATE: ${{ github.event.client_payload.costs.purchase_tax_rate }}
         run: |
           python bot.py --manual-research \
             --source "$PRODUCT_SOURCE" --title "$PRODUCT_TITLE" --url "$PRODUCT_URL" \
