@@ -41,8 +41,8 @@ def normalize_query(title):
     words = [w for w in words if w and w.lower().strip(".,:;()[]") not in ignored]
     normalized = " ".join(words)
     # Search the provider using the compact alias most commonly used in sold titles.
-    normalized = re.sub(r"\bplaystation\\s+1\\b", "PS1", normalized, flags=re.IGNORECASE)
-    normalized = re.sub(r"\bps\\s+one\\b", "PS1", normalized, flags=re.IGNORECASE)
+    normalized = re.sub(r"\bplaystation\s+1\b", "PS1", normalized, flags=re.IGNORECASE)
+    normalized = re.sub(r"\bps\s+one\b", "PS1", normalized, flags=re.IGNORECASE)
     return normalized[:180].strip()
 
 
@@ -52,10 +52,10 @@ def _tokens(value):
     joined = " ".join(raw)
     # These names refer to the original PlayStation console. Keep PS One
     # separate from later PlayStation generations (PS2, PS3, etc.).
-    if (re.search(r"\bps\\s*1\\b", joined)
-            or re.search(r"\bplaystation\\s*1\\b", joined)
-            or re.search(r"\bps\\s+one\\b", joined)
-            or re.search(r"\bsony\\s+ps\\s*one\\b", joined)):
+    if (re.search(r"\bps\s*1\b", joined)
+            or re.search(r"\bplaystation\s*1\b", joined)
+            or re.search(r"\bps\s+one\b", joined)
+            or re.search(r"\bsony\s+ps\s*one\b", joined)):
         raw = [token for token in raw if token not in {"playstation", "one", "1"}]
         raw.append("ps1")
     return set(raw)
