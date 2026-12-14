@@ -37,6 +37,7 @@ def normalize_query(title):
         "excellent", "good", "fair", "condition", "fast", "shipping",
         "free", "oem", "genuine", "original", "authentic",
     }
+    title = re.sub(r"\(?\bmodel\s+unknown\b\)?", "", title, flags=re.IGNORECASE)
     words = [w.strip(" ,|/") for w in title.split()]
     words = [w for w in words if w and w.lower().strip(".,:;()[]") not in ignored]
     normalized = " ".join(words)
@@ -214,7 +215,7 @@ def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
     if condition not in ("new", "used"):
         raise ValueError("Sold-comp condition must be 'new' or 'used'")
     cached = get_cached(query, db_path, cache_days=cache_days, condition=condition)
-    if cached is not None:
+    if cached is not None and cached.get("items"):
         return validate_sold_comp_response(cached, query, minimum_sales=minimum_sales, condition=condition, allow_insufficient=True)
 
     init_storage(db_path)
@@ -246,8 +247,9 @@ def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
     now = datetime.now(timezone.utc).isoformat()
     key = query_key(query, condition)
     with sqlite3.connect(db_path) as conn:
-        conn.execute(
-            """INSERT OR REPLACE INTO sold_comp_cache
+        if data.get("items"):
+            conn.execute(
+                """INSERT OR REPLACE INTO sold_comp_cache
                (query_key,query_text,payload_json,cached_at) VALUES (?,?,?,?)""",
             (key, query, json.dumps(data, separators=(",", ":")), now),
         )
@@ -256,4 +258,12 @@ def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
                ON CONFLICT(usage_date) DO UPDATE SET lookups=lookups+1""",
             (today,),
         )
+    if not validated["validated_count"] and used + 1 < max_daily_lookups:
+        alternate = re.sub(r"\bSony\s+PS1\s+Console\b", "PS1 Console", query, flags=re.IGNORECASE)
+        if alternate != query:
+            retry = lookup_sold_comps(alternate, api_key, db_path, limit=limit, days=days,
+                                      max_daily_lookups=max_daily_lookups, cache_days=cache_days,
+                                      minimum_sales=minimum_sales, condition=condition, session=session)
+            if retry and retry["validated_count"]:
+                return retry
     return validated
