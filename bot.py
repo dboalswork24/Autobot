@@ -294,6 +294,7 @@ def send_manual_research_discord(webhook,report):
         {"name":"DECISION","value":report["verdict"],"inline":False},
         {"name":"SOLD DATA","value":report["sold_status"][:1024],"inline":False},
         {"name":"Clean matching sold records","value":str(report["sold_comp_count"]),"inline":True},
+        {"name":"Raw provider sold results","value":str(report.get("sold_provider_count",0)),"inline":True},
         {"name":"Delivery destination","value":report.get("destination_zip","Not set"),"inline":True},
         {"name":"Inbound shipping to destination","value":report.get("inbound_shipping_status","Not verified")[:1024],"inline":False},
     ]
