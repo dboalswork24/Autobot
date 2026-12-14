@@ -1,4 +1,4 @@
-import hashlib, json, logging, os, re, time, xml.etree.ElementTree as ET
+import math, hashlib, json, logging, os, re, time, xml.etree.ElementTree as ET
 from pathlib import Path
 import requests
 
@@ -22,7 +22,7 @@ def required_sale_price(buy_price, min_profit=MIN_NET_PROFIT, fee_rate=SELLING_F
     """Sale price needed to reach the target after assumed fees and costs."""
     if buy_price is None or buy_price < 0 or not 0 <= fee_rate < 1:
         return None
-    return round((buy_price + min_profit + fixed_fee + packing + shipping) / (1 - fee_rate), 2)
+    return math.ceil((buy_price + round(buy_price * .07, 2) + min_profit + fixed_fee + packing + shipping) * 100 / (1 - fee_rate)) / 100
 
 def rank_candidates(deals):
     """Rank priced candidates by lowest required resale price; unknown prices go last."""
@@ -113,7 +113,7 @@ def send_alerts(deals):
                          "**Minimum resale price needed:** unavailable until the current purchase price is checked")
             embeds.append({"title":d["title"],"url":d["url"] or None,"description":
                 f"**PRICE VERIFICATION: UNVERIFIED ESTIMATE**\n**Feed price (unverified):** {price}\n{screening}\n"
-                f"**Assumptions:** {SELLING_FEE_RATE:.1%} selling fee + ${FIXED_FEE:.2f} fixed fee + "
+                f"**Assumptions:** 7% purchase tax, {SELLING_FEE_RATE:.1%} selling fee + ${FIXED_FEE:.2f} fixed fee + "
                 f"${PACKING_COST:.2f} packing + ${DEFAULT_OUTBOUND_SHIPPING:.2f} outbound shipping.\n"
                 "**PRICE STATUS:** No completed-sale price check was performed for this candidate.\n"
                 "**Important:** This is a break-even screening aid, NOT a verified profit estimate. "

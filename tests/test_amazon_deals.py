@@ -18,9 +18,9 @@ class AmazonFeedTests(unittest.TestCase):
         self.assertEqual(len(amazon_deals.parse_feed(RSS)),1)
 
     def test_required_sale_price_covers_target_profit_and_costs(self):
-        # $20 buy + $15 target + $0.40 fixed fee + $1 packing + $7 shipping,
+        # $20 buy + $1.40 tax + $15 target + $0.40 fixed fee + $1 packing + $7 shipping,
         # grossed up for a 13.6% selling fee.
-        self.assertEqual(amazon_deals.required_sale_price(20), 50.23)
+        self.assertEqual(amazon_deals.required_sale_price(20), 51.86)
 
     def test_unpriced_candidate_has_no_profit_screen(self):
         self.assertIsNone(amazon_deals.required_sale_price(None))

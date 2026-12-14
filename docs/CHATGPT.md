@@ -13,3 +13,5 @@ Ask “Autobot, research a used Sony PlayStation 1 console” or “Autobot, sho
 Each successful sold-enabled eBay scan saves an encrypted summary in the existing Actions cache for up to 48 hours. The history key derives from the existing SoldComps secret. Rotation or cache loss can make prior results unavailable. Recent reports cover the past 24 hours starting with the first updated scan. Amazon leads come from the current public feed. Discord continues receiving scheduled alerts. ChatGPT retrieval is on demand. No Cloudflare deployment is required.
 
 The workflow and client are restricted to dboalswork24/Autobot. Removing the chat workflow disables live access. Remove the plugin separately through ChatGPT settings.
+
+Version 2.1 adds a local inventory summary with GTIN duplicate warnings, optional expected return losses, and sell-through for a supplied matched cohort. Keep your own ledger between sessions. No private inventory is sent to GitHub. A partial sold sample cannot establish sell-through.

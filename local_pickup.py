@@ -4,6 +4,8 @@ This module never scrapes Facebook Marketplace or invents sold-sale data. The
 caller supplies sale prices with their source names; each observation remains
 traceable in the report.
 """
+import re
+from datetime import date, datetime, timezone
 import json
 import math
 import os
@@ -36,6 +38,33 @@ SUPPORTED_SOLD_MARKETPLACES = {"ebay", "mercari", "whatnot", "facebook_marketpla
 AGGREGATOR_OR_RETAIL_SOURCES = {"pricecharting", "soldcomps", "gamestop", "game_stop"}
 
 
+SALE_PATHS = {
+    "ebay": ("ebay.com", r"/itm/(?:[^/]+/)?([0-9]+)"),
+    "mercari": ("mercari.com", r"/(?:us/)?item/(m?[0-9]+)"),
+    "facebook_marketplace": ("facebook.com", r"/marketplace/item/([0-9]+)"),
+    "whatnot": ("whatnot.com", r"/(?:listing|product)/([a-z0-9-]+)"),
+}
+
+
+def sale_identity(marketplace, url, sold_at):
+    """Validate supplied references, without claiming to authenticate a sale online."""
+    try:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", sold_at):
+            return None
+        age = datetime.now(timezone.utc).date() - date.fromisoformat(sold_at)
+        if not 0 <= age.days < 90:
+            return None
+        parsed = urlparse(url)
+        domain, pattern = SALE_PATHS[marketplace]
+        if parsed.scheme != "https" or parsed.netloc.lower() not in (domain, "www."+domain, "m."+domain):
+            return None
+        match = re.fullmatch(pattern, parsed.path.rstrip("/").lower())
+        if match:
+            return marketplace, match[1]
+    except (ValueError, KeyError):
+        return None
+
+
 def summarize_item(item, minimum_sales=5, minimum_sources=2):
     title = str(item.get("title", "")).strip()
     if not title:
@@ -54,7 +83,10 @@ def summarize_item(item, minimum_sales=5, minimum_sources=2):
             continue
         sale_url = str(sale.get("sale_url", "")).strip()
         sold_at = str(sale.get("sold_at", "")).strip()
-        if not _valid_https(sale_url) or not sold_at:
+        key = sale_identity(marketplace, sale_url, sold_at)
+        if (not key or isinstance(sale.get("price"), bool)
+                or sale.get("currency", "USD") != "USD"
+                or str(sale.get("status", "sold")).lower() not in ("sold", "completed")):
             continue
         try:
             price = float(sale.get("price"))
@@ -62,18 +94,18 @@ def summarize_item(item, minimum_sales=5, minimum_sources=2):
             continue
         if not math.isfinite(price) or price <= 0:
             continue
-        key = sale_url.rstrip("/").lower()
         if key in seen_records:
             continue
         seen_records.add(key)
-        observations.append({"marketplace": marketplace, "price": round(price, 2)})
+        observations.append({"marketplace": marketplace, "price": round(price, 2),
+                             "sold_at": sold_at, "sale_url": sale_url.split("?")[0].split("#")[0]})
     marketplaces = {sale["marketplace"] for sale in observations}
     prices = [sale["price"] for sale in observations]
     verified = len(prices) >= minimum_sales and len(marketplaces) >= minimum_sources
     if prices:
         return {
             "title": title, "sale_count": len(prices), "source_count": len(marketplaces),
-            "sources": sorted(marketplaces), "rejected_sources": sorted(rejected_sources),
+            "observations": observations, "sources": sorted(marketplaces), "rejected_sources": sorted(rejected_sources),
             "median": round(statistics.median(prices), 2),
             "p25": round(_percentile(prices, 0.25), 2),
             "p75": round(_percentile(prices, 0.75), 2),
@@ -118,8 +150,8 @@ def evaluate_bundle(listing_url, purchase_price, items, *, target_profit=15,
     ebay_fee = round(conservative_gross * ebay_fee_rate + ebay_order_fee * len(rows), 2)
     ebay_net_before_purchase = round(conservative_gross - ebay_fee - ebay_variable_cost, 2)
     risk_reserve = round(conservative_gross * risk_buffer_rate, 2)
-    safe_local_offer = round(max(0, local_net_before_purchase - risk_reserve - target_profit), 2)
-    safe_ebay_offer = round(max(0, ebay_net_before_purchase - risk_reserve - target_profit), 2)
+    safe_local_offer = min(30, round(max(0, local_net_before_purchase - risk_reserve - target_profit), 2))
+    safe_ebay_offer = min(30, round(max(0, ebay_net_before_purchase - risk_reserve - target_profit), 2))
 
     return {
         "listing_url": listing_url,
@@ -149,14 +181,14 @@ def evaluate_bundle(listing_url, purchase_price, items, *, target_profit=15,
         "all_items_verified": len(verified) == len(rows),
         "verdict": (
             "INSUFFICIENT SOLD DATA — DO NOT CALL THIS A VERIFIED PROFIT"
-            if not verified else
+            if unsupported_count else
             "MEETS TARGET ON AT LEAST ONE CHANNEL"
-            if max(safe_local_offer, safe_ebay_offer) >= purchase_price else
+            if 0 < purchase_price <= min(30, max(safe_local_offer, safe_ebay_offer)) else
             "ASKING PRICE EXCEEDS SAFE OFFER"
         ),
         "method_note": (
             "Only manually supplied, individually traceable completed-sale records from supported marketplaces are counted. "
-            "Each record needs a marketplace, HTTPS sale URL, sale date, and price. "
+            "Submitted references are checked for domain, item ID and date within 90 days. Confirm the actual sale manually. "
             "PriceCharting, SoldComps, retail prices, active listings, and unknown sources do not count as independent marketplaces. "
             "P25 is used only when an item meets the sale-count and distinct-marketplace thresholds. Missing items are excluded, not guessed."
         ),

@@ -20,7 +20,7 @@ def build(path="Autobot.zip"):
             if name.endswith("research.py"):
                 bundle = Path("local_pickup.py").read_text()
                 code = "\n\n".join([
-                    "import statistics\nfrom urllib.parse import urlparse",
+                    "import statistics, re\nfrom datetime import date, datetime, timezone\nfrom urllib.parse import urlparse",
                     functions("bot.py", {"calculate_profit"}),
                     functions("dropship.py", {"calculate_quote"}),
                     bundle[bundle.index("FACEBOOK_LOCAL_FEE_RATE ="):bundle.index("def discord_message")],

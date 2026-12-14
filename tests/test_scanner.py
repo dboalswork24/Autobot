@@ -64,7 +64,7 @@ class ScannerTests(unittest.TestCase):
         self.assertEqual(len(payload["embeds"]), 1)
         self.assertTrue(bot.is_seen("2", self.db))
         self.assertFalse(bot.is_seen("1", self.db))
-        self.assertIn("Daily limit reached", self.scan()["content"])
+        self.assertIn("Daily limit reached", self.scan(listing(1, "Xbox controller 1914"))["content"])
         self.assertEqual(self.get.call_count, 1)
 
     def test_new_and_used_do_not_share_results(self):
@@ -97,3 +97,21 @@ class ScannerTests(unittest.TestCase):
         for title in ("Case for TI-84 Plus", "TI-84 Plus replacement keypad",
                       "Xbox controller 1914 battery cover", "TI-84 Plus lot of 2"):
             self.assertIsNone(sold_comps.scanner_model(title))
+
+    def test_stale_queue_is_refreshed_before_lookup(self):
+        sold_comps.enqueue("1", {"title":"Missing listing"}, self.db)
+        sold_comps.enqueue("2", {"title":"Old price", "purchase_tax":0}, self.db)
+        expired = dict(listing(3, CALC), itemEndDate="2000-01-01T00:00:00Z")
+        self.get.return_value = sales("TI-84 Plus")
+        result = self.scan(listing(2, CALC), expired)
+        self.assertEqual(self.get.call_count, 1)
+        self.assertEqual(sold_comps.queued_items(self.db), [])
+        fields = {f["name"]:f["value"] for f in result["embeds"][0]["fields"]}
+        self.assertEqual(fields["Purchase tax"], "$1.05")
+        self.assertEqual(fields["Maximum offer before inbound shipping"], "$28.00")
+
+    def test_tax_prevents_false_positive(self):
+        item = listing(1, CALC)
+        item["price"]["value"] = "18"
+        self.get.return_value = sales("TI-84 Plus", price=51)
+        self.assertIn("1 below profit target", self.scan(item)["content"])

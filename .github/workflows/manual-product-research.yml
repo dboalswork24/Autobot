@@ -41,9 +41,8 @@ on:
         default: "0"
         type: string
       purchase_tax:
-        description: Estimated purchase tax in USD
-        required: true
-        default: "0"
+        description: Purchase tax in USD (blank estimates 7%, enter 0 if exempt)
+        required: false
         type: string
       outbound_shipping:
         description: Estimated shipping to buyer in USD
@@ -113,7 +112,9 @@ jobs:
           FIXED_FEE: ${{ inputs.fixed_fee }}
         run: |
           clean_money() { printf '%s' "$1" | tr -d '$, '; }
-          python bot.py --manual-research \
+          tax_rate=0
+          if [ -z "$PURCHASE_TAX" ]; then PURCHASE_TAX=0; tax_rate=0.07; fi
+          python bot.py --purchase-tax-rate "$tax_rate" --manual-research \
             --source "$PRODUCT_SOURCE" --title "$PRODUCT_TITLE" --url "$PRODUCT_URL" \
             --condition "$PRODUCT_CONDITION" --purchase-price "$(clean_money "$PURCHASE_PRICE")" \
             --inbound-shipping "$(clean_money "$INBOUND_SHIPPING")" --purchase-tax "$(clean_money "$PURCHASE_TAX")" \

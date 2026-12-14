@@ -21,7 +21,7 @@ def research_links(title, condition):
     )
 
 
-def parse_ps1_sales(html, days):
+def parse_ps1_sales(html, days, matches=console_match):
     """Read only loose, completed eBay sales, excluding guides and live offers."""
     page = BeautifulSoup(html, "html.parser")
     rows = {}
@@ -38,7 +38,7 @@ def parse_ps1_sales(html, days):
         sold_at = date.get_text(strip=True)
         title = link.get_text(" ", strip=True)
         amount = price.get_text(strip=True)
-        if not recent_sale(sold_at, days) or not console_match(title):
+        if not recent_sale(sold_at, days) or not matches(title):
             continue
         if not re.fullmatch(r"\$[0-9]{1,5}\.[0-9]{2}", amount) or float(amount[1:]) <= 0:
             continue
@@ -46,13 +46,36 @@ def parse_ps1_sales(html, days):
     return list(rows.values())
 
 
-def ps1_cross_check(title, condition, days, session=requests):
-    if condition != "used" or not ps1_console(title) or re.search(r"\bSCPH|\d{3,}", title, re.I):
+OTHER_CONSOLES = {
+    r"(?:ps\s*2|playstation\s*2)": "playstation-2/playstation-2-system",
+    r"(?:n64|nintendo\s*64)": "nintendo-64/nintendo-64-system",
+}
+
+
+def history_source(title):
+    if re.search(r"\bSCPH|\d{3,}", title, re.I):
         return None
+    if ps1_console(title):
+        return PS1_URL, console_match
+    for pattern, path in OTHER_CONSOLES.items():
+        def matches(value, family=pattern):
+            return (re.search(rf"\b{family}\b", value, re.I)
+                    and re.search(r"\b(console|system)\b", value, re.I)
+                    and not re.search(r"\b(for|parts|broken|mini|slim|lot|bundle|untested|replacement|shell|box|case|repair)\b", value, re.I))
+        if matches(title):
+            return "https://www.pricecharting.com/game/" + path, matches
+    return None
+
+
+def ps1_cross_check(title, condition, days, session=requests):
+    source = history_source(title)
+    if condition != "used" or not source:
+        return None
+    url, matches = source
     try:
-        response = session.get(PS1_URL, timeout=8)
+        response = session.get(url, timeout=8)
         response.raise_for_status()
-        return parse_ps1_sales(response.text, days)
+        return parse_ps1_sales(response.text, days, matches)
     except requests.RequestException:
         return []
 

@@ -38,6 +38,15 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(run(model="PS1", price=20, inbound=0)["required_resale"], 51.86)
         self.assertEqual(run(model="PS1", price=20, inbound=0, resale=100)["max_offer"], 30)
         self.assertNotIn("scenario", run(model="PS1", price=20, resale=100))
+        self.assertEqual(run(mode="demand", sold=2, available=8, days=30)["sell_through_percent"], 25)
+        self.assertEqual(run(model="PS1", price=20, inbound=0, resale=51, return_rate=.1,
+                             loss_per_return=10)["net_after_reserve"], 13.26)
+        inventory = run(mode="portfolio", items=[
+            dict(id="a", gtin="012345678900", total_cost=25, proceeds=46),
+            dict(id="b", gtin="00012345678900", total_cost=23)])
+        self.assertEqual(inventory["potential_duplicates"], [["a","b"]])
+        self.assertEqual(inventory["realized_profit"], 21)
+        self.assertEqual(inventory["unsold_cost"], 23)
         self.assertIn("net_profit", run(mode="dropship", product_cost=5, supplier_shipping=4, selling_price=30))
         self.assertTrue(run(mode="bundle", listing_url="https://example.org", purchase_price=20,
                             items=[{"title":"Game", "sold_sales":[]}]))

@@ -26,3 +26,9 @@ For recent deals use scripts/live.py with {"mode":"recent"}. Show the timestamp,
 For local lots use scripts/research.py with mode bundle, listing_url, purchase_price and items. Each item has title and sold_sales records with marketplace, price, sold_at and sale_url. Require five distinct recent traceable sales across two independent supported marketplaces per item. Check dates and domains first. Exclude unverified items and flag missing costs.
 
 For supplier quotes use mode dropship with product_cost, supplier_shipping, selling_price and any known ad_cost, monthly_platform_allocation and customer_shipping. Show fees, reserves and missing expenses. Check return policy, sample quality and actual delivery cost before recommending further review.
+
+## Inventory, risk and demand
+
+Use scripts/research.py locally with mode portfolio and items, each with a unique id, optional gtin, total_cost including taxes, fees and shipping, and proceeds for sold units only. Use actual costs. Flag likely duplicates for review without deleting them. Offer a downloadable ledger for reuse in another chat. Never put private inventory on GitHub or claim persistence.
+
+For mode screen, when the user supplies return_rate as a fraction and loss_per_return in dollars, use net_after_reserve for the $15 decision. Otherwise say return risk is unpriced. For mode demand, use sold, available (total units offered including sold units) and days from the same measured cohort. Never combine a partial sold sample with current active listings to infer sell-through. Report unknown when coverage is insufficient.

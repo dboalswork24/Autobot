@@ -48,14 +48,21 @@ def calculate_profit(purchase_price, resale_price, inbound_shipping=0, outbound_
 def estimate_candidate(item, target, cfg):
     iid=str(item.get("itemId","")).strip(); title=(item.get("title") or "").strip()
     if not iid or not title or any(w in title.lower() for w in EXCLUDE): return None
+    if item.get("itemEndDate"):
+        try:
+            if datetime.fromisoformat(item["itemEndDate"].replace("Z", "+00:00")) <= datetime.now(timezone.utc):
+                return None
+        except (ValueError, TypeError, AttributeError):
+            return None
     try:
         price=item.get("price") or {}; ships=item.get("shippingOptions") or []
         if price.get("currency","USD")!="USD" or not ships or "value" not in (ships[0].get("shippingCost") or {}): return None
+        if ships[0]["shippingCost"].get("currency","USD") != "USD": return None
         buy=float(price["value"]); inbound=float(ships[0]["shippingCost"]["value"])
     except (TypeError,ValueError,KeyError): return None
     landed=buy+inbound
     if buy<=0 or not float(cfg["buy_in_min"])<=landed<=float(cfg["buy_in_max"]): return None
-    p=calculate_profit(buy,float(target["resale"]),inbound,float(target["ship_out"]),float(cfg.get("packing_cost",1)),float(cfg.get("selling_fee_rate",.136)),float(cfg.get("fixed_fee",.40)),purchase_tax=buy*float(cfg.get("purchase_tax_rate",0)))
+    p=calculate_profit(buy,float(target["resale"]),inbound,float(target["ship_out"]),float(cfg.get("packing_cost",1)),float(cfg.get("selling_fee_rate",.136)),float(cfg.get("fixed_fee",.40)),purchase_tax=round(buy*float(cfg.get("purchase_tax_rate",0)), 2))
     if p["net_profit"]<float(cfg["min_net_profit"]): return None
     return {"item_id":iid,"source":"eBay","target":target["name"],"title":title,"url":item.get("itemWebUrl",""),**p}
 
@@ -123,6 +130,9 @@ def send_discord(url,deals):
               {"name":"Marketplace fee","value":f"${d['marketplace_fee']:.2f}","inline":True},
               {"name":"Shipping + packing","value":f"${d['outbound_shipping']+d['packing_cost']:.2f}","inline":True},
               {"name":"DEAL QUALITY","value":f"{d.get('quality_label','Needs review')} — {d.get('quality_score',0)}/100","inline":False}]})
+            if "max_offer" in d:
+                embeds[-1]["fields"].append({"name":"Maximum offer before inbound shipping",
+                                              "value":f"$"+format(d["max_offer"], ".2f"),"inline":True})
             if d.get("sold_comp_count") is not None:
                 embeds[-1]["fields"].extend([
                     {"name":"Clean sold matches","value":f"{d['sold_comp_count']} / {d.get('sold_comp_days',90)} days","inline":True},
@@ -318,7 +328,7 @@ def send_manual_research_discord(webhook,report):
     if report.get("cross_check") is not None:
         links = price_research.sale_links(report["cross_check"])
         fields.append({"name":"Additional eBay sales for review • excluded from profit",
-                       "value":f"[PriceCharting PS1 history]({price_research.PS1_URL})\n" +
+                       "value":f"[PriceCharting console history]({price_research.history_source(report['title'])[0]})\n" +
                                (links or "No usable records available")})
     fields.append({"name":"Research links • excluded from profit",
                    "value":price_research.research_links(report["title"], report["condition"])})
@@ -371,16 +381,23 @@ def ebay_token(cid,secret):
     return token
 
 def ebay_search(token,query,cfg):
-    r=requests.get("https://api.ebay.com/buy/browse/v1/item_summary/search",headers={"Authorization":f"Bearer {token}","X-EBAY-C-MARKETPLACE-ID":cfg.get("marketplace_id","EBAY_US")},
+    r=requests.get("https://api.ebay.com/buy/browse/v1/item_summary/search",headers={"Authorization":f"Bearer {token}","X-EBAY-C-ENDUSERCTX":"contextualLocation=country%3DUS%2Czip%3D34946","X-EBAY-C-MARKETPLACE-ID":cfg.get("marketplace_id","EBAY_US")},
       params={"q":query,"filter":f"buyingOptions:{{FIXED_PRICE}},price:[{cfg['buy_in_min']}..{cfg['buy_in_max']}],priceCurrency:USD,itemLocationCountry:US","sort":"newlyListed","limit":min(int(cfg.get("results_per_target",50)),200)},timeout=25)
     r.raise_for_status(); return r.json().get("itemSummaries",[])
 
 def sold_comp_candidate(item, target, cfg):
     iid=str(item.get("itemId","")).strip(); title=(item.get("title") or "").strip()
     if not iid or not title or any(w in title.lower() for w in EXCLUDE): return None
+    if item.get("itemEndDate"):
+        try:
+            if datetime.fromisoformat(item["itemEndDate"].replace("Z", "+00:00")) <= datetime.now(timezone.utc):
+                return None
+        except (ValueError, TypeError, AttributeError):
+            return None
     try:
         price=item.get("price") or {}; ships=item.get("shippingOptions") or []
         if price.get("currency","USD")!="USD" or not ships or "value" not in (ships[0].get("shippingCost") or {}): return None
+        if ships[0]["shippingCost"].get("currency","USD") != "USD": return None
         buy=float(price["value"]); inbound=float(ships[0]["shippingCost"]["value"])
     except (TypeError,ValueError,KeyError): return None
     if not math.isfinite(inbound) or inbound < 0:
@@ -398,7 +415,7 @@ def sold_comp_candidate(item, target, cfg):
       "target":target["name"],"purchase_price":buy,"inbound_shipping":inbound,
       "outbound_shipping":float(target["ship_out"]),
       "packing_cost":float(cfg.get("packing_cost",1)),
-      "purchase_tax":buy*float(cfg.get("purchase_tax_rate",0)),
+      "purchase_tax":round(buy*float(cfg.get("purchase_tax_rate",0)), 2),
       "fee_rate":float(cfg.get("selling_fee_rate",.136)),
       "fixed_fee":float(cfg.get("fixed_fee",.40))}
 
@@ -428,15 +445,17 @@ def run_ebay(cfg,db):
         log.info("eBay scan complete; sent %d legacy-estimate alerts; no daily cap",len(found)); return 0
 
     sold_comps.init_storage(db)
-    queued_ids={item_id for item_id,_ in sold_comps.queued_items(db)}
+    candidates = {}
     for t in cfg["targets"]:
         items=ebay_search(token,t.get("sold_query",t["query"]),cfg); scanned_count+=len(items); log.info("Scanned %s: %d listings",t["name"],len(items))
         for item in items:
             iid=str(item.get("itemId","")).strip()
-            if not iid or iid in checked or is_seen(iid,db) or iid in queued_ids: continue
+            if not iid or iid in checked or is_seen(iid,db): continue
             checked.add(iid); candidate=sold_comp_candidate(item,t,cfg)
             if candidate:
-                sold_comps.enqueue(iid,candidate,db); queued_ids.add(iid)
+                candidates[iid] = candidate
+    expired = sold_comps.refresh_queue(candidates, db)
+    log.info("Refreshed %d current candidates, removed %d absent or ineligible listings", len(candidates), expired)
 
     sold_cfg=cfg.get("sold_comps",{}) or {}
     max_daily=int(sold_cfg.get("max_lookups_per_day",2))
@@ -500,7 +519,12 @@ def run_ebay(cfg,db):
             candidate["inbound_shipping"],candidate["outbound_shipping"],
             candidate["packing_cost"],candidate["fee_rate"],candidate["fixed_fee"],purchase_tax=candidate["purchase_tax"])
         if p["net_profit"]>=float(cfg["min_net_profit"]):
-            deal={"item_id":iid,"source":"eBay","title":candidate["title"],"url":candidate["url"],**p,
+            available = (conservative * (1 - candidate["fee_rate"]) - candidate["fixed_fee"]
+                         - candidate["outbound_shipping"] - candidate["packing_cost"]
+                         - candidate["inbound_shipping"] - float(cfg["min_net_profit"]))
+            maximum = min(float(cfg["buy_in_max"]) - candidate["inbound_shipping"],
+                          available / (1 + float(cfg.get("purchase_tax_rate", 0))))
+            deal={"max_offer":max(0, math.floor(maximum * 100) / 100), "item_id":iid,"source":"eBay","title":candidate["title"],"url":candidate["url"],**p,
               "price_verification":"VERIFIED SOLD COMPS — clean item-level matches from SoldComps.io; independently review before purchase","sold_comp_count":count,"sold_comp_provider_count":int(comps.get("provider_count",comps.get("count",0))),"sold_comp_days":int(comps.get("window_days",days)),
               "sold_items":comps.get("validated_items", []),"sold_comp_p25":conservative,"sold_comp_median":median}
             found.append(deal)
@@ -555,6 +579,8 @@ def main():
     a.purchase_price=a.purchase_price; a.resale_price=a.resale_price
     cfg=load_config(a.config)
     if a.manual_research:
+        if a.purchase_tax_rate and not a.purchase_tax:
+            a.purchase_tax = round(a.purchase_price * a.purchase_tax_rate, 2)
         raise SystemExit(run_manual_research(a,cfg,a.db))
     raise SystemExit(run_manual(a,cfg,a.db) if a.manual_deal else run_ebay(cfg,a.db))
 

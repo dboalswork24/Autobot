@@ -93,3 +93,8 @@ The source names are recorded in the Discord report. Enter only genuine complete
 ## Dropshipping research module
 
 The separate **Dropship Product Review** workflow accepts a supplier quote, estimates landed cost, payment processing, refund reserve, ad cost, platform allocation, net profit, margin, and break-even revenue, then optionally sends the result to Discord. It does not place supplier orders or publish products. Start with `dropship_catalog.json` for ten research ideas; the listed price bands are hypotheses, not verified supplier quotes or demand data. See [the dropshipping setup guide](docs/DROPSHIPPING.md).
+### Pricing safeguards
+
+The eBay scanner uses the 7% purchase-tax estimate, requests shipping context for ZIP 34946 and refreshes the queue after a successful set of searches. Listings outside the current search window drop out without being marked seen. They can return on later scans. The Amazon price screen includes 7% tax. For manual research leave tax blank for 7% or enter a dollar amount. Confirm actual checkout costs before purchase.
+
+The secondary console history check also supports standard PS2 and Nintendo 64 consoles. Local lot comparisons require matching marketplace item links and dates within 90 days. Tracking variations of a single item count once. These checks validate submitted references only. Manually confirm completed sales and actual paid prices.

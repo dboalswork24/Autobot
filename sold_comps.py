@@ -270,6 +270,21 @@ def enqueue(item_id, payload, db_path):
         )
 
 
+def refresh_queue(candidates, db_path):
+    """Refresh the working set only after every Browse search succeeds."""
+    now = datetime.now(timezone.utc).isoformat()
+    with sqlite3.connect(db_path) as conn:
+        previous = {row[0] for row in conn.execute("SELECT item_id FROM sold_comp_queue")}
+        expired = previous - candidates.keys()
+        conn.executemany("DELETE FROM sold_comp_queue WHERE item_id=?", [(i,) for i in expired])
+        conn.executemany(
+            """INSERT INTO sold_comp_queue VALUES (?,?,?)
+               ON CONFLICT(item_id) DO UPDATE SET payload_json=excluded.payload_json""",
+            [(i, json.dumps(row), now) for i, row in candidates.items()],
+        )
+    return len(expired)
+
+
 def queued_items(db_path):
     init_storage(db_path)
     with sqlite3.connect(db_path) as conn:

@@ -32,7 +32,7 @@ def save_scan(db, deals, scanned):
         box = history_box()
         rows = []
         for deal in deals:
-            row = {k: deal.get(k) for k in ("title", "url", "landed_cost", "net_profit",
+            row = {k: deal.get(k) for k in ("title", "url", "landed_cost", "net_profit", "max_offer",
                    "sold_comp_count", "sold_comp_p25", "price_verification", "purchase_tax")}
             row["sale_links"] = price_research.sale_links(deal.get("sold_items", []))
             rows.append(row)

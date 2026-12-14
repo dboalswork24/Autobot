@@ -1,3 +1,5 @@
+from datetime import datetime, timezone, timedelta
+TODAY = datetime.now(timezone.utc).date()
 import os
 import tempfile
 import unittest
@@ -80,11 +82,11 @@ import local_pickup
 class LocalPickupTests(unittest.TestCase):
     def _sales(self):
         return [
-            {"marketplace": "ebay", "price": 20, "sold_at": "2026-12-01", "sale_url": "https://www.ebay.com/itm/1"},
-            {"marketplace": "ebay", "price": 21, "sold_at": "2026-12-02", "sale_url": "https://www.ebay.com/itm/2"},
-            {"marketplace": "ebay", "price": 22, "sold_at": "2026-12-03", "sale_url": "https://www.ebay.com/itm/3"},
-            {"marketplace": "mercari", "price": 23, "sold_at": "2026-12-04", "sale_url": "https://www.mercari.com/us/item/4"},
-            {"marketplace": "mercari", "price": 24, "sold_at": "2026-12-05", "sale_url": "https://www.mercari.com/us/item/5"},
+            {"marketplace": "ebay", "price": 20, "sold_at": TODAY.isoformat(), "sale_url": "https://www.ebay.com/itm/1"},
+            {"marketplace": "ebay", "price": 21, "sold_at": TODAY.isoformat(), "sale_url": "https://www.ebay.com/itm/2"},
+            {"marketplace": "ebay", "price": 22, "sold_at": TODAY.isoformat(), "sale_url": "https://www.ebay.com/itm/3"},
+            {"marketplace": "mercari", "price": 23, "sold_at": TODAY.isoformat(), "sale_url": "https://www.mercari.com/us/item/4"},
+            {"marketplace": "mercari", "price": 24, "sold_at": TODAY.isoformat(), "sale_url": "https://www.mercari.com/us/item/5"},
         ]
 
     def test_multi_marketplace_completed_sales_are_verified(self):
@@ -96,8 +98,8 @@ class LocalPickupTests(unittest.TestCase):
 
     def test_price_guide_does_not_count_as_independent_marketplace(self):
         sales = self._sales()[:3] + [
-            {"marketplace": "pricecharting", "price": 23, "sold_at": "2026-12-04", "sale_url": "https://pricecharting.com/sold/4"},
-            {"marketplace": "pricecharting", "price": 24, "sold_at": "2026-12-05", "sale_url": "https://pricecharting.com/sold/5"},
+            {"marketplace": "pricecharting", "price": 23, "sold_at": TODAY.isoformat(), "sale_url": "https://pricecharting.com/sold/4"},
+            {"marketplace": "pricecharting", "price": 24, "sold_at": TODAY.isoformat(), "sale_url": "https://pricecharting.com/sold/5"},
         ]
         row = local_pickup.summarize_item({"title": "PS3 game", "sold_sales": sales})
         self.assertFalse(row["verified"])
@@ -105,8 +107,8 @@ class LocalPickupTests(unittest.TestCase):
 
     def test_single_marketplace_is_not_multi_marketplace_verified(self):
         sales = self._sales()[:3] + [
-            {"marketplace": "ebay", "price": 23, "sold_at": "2026-12-04", "sale_url": "https://www.ebay.com/itm/4"},
-            {"marketplace": "ebay", "price": 24, "sold_at": "2026-12-05", "sale_url": "https://www.ebay.com/itm/5"},
+            {"marketplace": "ebay", "price": 23, "sold_at": TODAY.isoformat(), "sale_url": "https://www.ebay.com/itm/4"},
+            {"marketplace": "ebay", "price": 24, "sold_at": TODAY.isoformat(), "sale_url": "https://www.ebay.com/itm/5"},
         ]
         row = local_pickup.summarize_item({"title": "PS3 game", "sold_sales": sales})
         self.assertFalse(row["verified"])
@@ -147,7 +149,7 @@ class LocalPickupTests(unittest.TestCase):
     def test_rejects_invalid_sale_prices(self):
         row = local_pickup.summarize_item({
             "title": "Game",
-            "sold_sales": [{"marketplace": "ebay", "price": -2, "sold_at": "2026-12-01",
+            "sold_sales": [{"marketplace": "ebay", "price": -2, "sold_at": TODAY.isoformat(),
                             "sale_url": "https://www.ebay.com/itm/bad"}],
         })
         self.assertEqual(row["sale_count"], 0)
