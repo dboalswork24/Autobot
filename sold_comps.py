@@ -43,9 +43,20 @@ def normalize_query(title):
 
 
 def _tokens(value):
-    return set(re.findall(r"[a-z0-9]+", (value or "").casefold()))
+    """Tokenize titles and normalize common console-name aliases."""
+    raw = re.findall(r"[a-z0-9]+", (value or "").casefold())
+    joined = " ".join(raw)
+    # These names refer to the original PlayStation console. Keep PS One
+    # separate from later PlayStation generations (PS2, PS3, etc.).
+    if (re.search(r"\\bps\\s*1\\b", joined)
+            or re.search(r"\\bplaystation\\s*1\\b", joined)
+            or re.search(r"\\bps\\s+one\\b", joined)
+            or re.search(r"\\bsony\\s+ps\\s*one\\b", joined)):
+        raw = [token for token in raw if token not in {"playstation", "one", "1"}]
+        raw.append("ps1")
+    return set(raw)
 
-def validate_sold_comp_response(data, query, minimum_sales=5, condition="used"):
+def validate_sold_comp_response(data, query, minimum_sales=5, condition="used", allow_insufficient=False):
     """Validate item-level matches and derive conservative prices from those clean records."""
     if not isinstance(data, dict) or not isinstance(data.get("stats"), dict):
         raise ValueError("Sold comps response is missing statistics")
@@ -95,11 +106,21 @@ def validate_sold_comp_response(data, query, minimum_sales=5, condition="used"):
         valid.append({**item, "_validated_price": amount})
 
     prices = sorted(item["_validated_price"] for item in valid)
-    if len(prices) < minimum_sales:
+    if len(prices) < minimum_sales and not allow_insufficient:
         raise ValueError(
             f"Insufficient item-level matches: {len(prices)} clean examples, "
             f"{provider_count} provider results; need {minimum_sales}"
         )
+
+    if not prices:
+        return {
+            **data,
+            "provider_stats": provider_stats,
+            "stats": {"currency": "USD", "p25": None, "median": None, "min": None, "max": None},
+            "validated_items": [],
+            "validated_count": 0,
+            "provider_count": provider_count,
+        }
 
     # Nearest-rank 25th percentile, deliberately calculated from validated rows,
     # not the provider's aggregate (which may include less relevant results).
@@ -190,7 +211,7 @@ def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
         raise ValueError("Sold-comp condition must be 'new' or 'used'")
     cached = get_cached(query, db_path, cache_days=cache_days, condition=condition)
     if cached is not None:
-        return validate_sold_comp_response(cached, query, minimum_sales=minimum_sales, condition=condition)
+        return validate_sold_comp_response(cached, query, minimum_sales=minimum_sales, condition=condition, allow_insufficient=True)
 
     init_storage(db_path)
     today = datetime.now(timezone.utc).date().isoformat()
@@ -214,7 +235,7 @@ def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
     data = response.json()
     # Cache only a structurally valid response with item-level support, and
     # return the validated summary (not the raw provider aggregates).
-    validated = validate_sold_comp_response(data, query, minimum_sales=minimum_sales, condition=condition)
+    validated = validate_sold_comp_response(data, query, minimum_sales=minimum_sales, condition=condition, allow_insufficient=True)
     stats = data.get("stats") or {}
     if "count" not in data or not isinstance(stats, dict):
         raise ValueError("Sold comps response is missing sales statistics")
