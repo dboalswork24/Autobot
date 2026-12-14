@@ -23,7 +23,7 @@ def history_box():
     key = os.environ["SOLDCOMPS_API_KEY"].strip().encode()
     if not key:
         raise ValueError("No key for history")
-    return SecretBox(hmac.digest(key, b"autobot/scanner-history/v1", hashlib.sha256))
+    return SecretBox(hmac.digest(key, b"autobot/scanner-history/v1", "sha256"))
 
 
 def save_scan(db, deals, scanned):
