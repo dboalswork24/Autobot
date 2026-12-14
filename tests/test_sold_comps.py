@@ -132,5 +132,42 @@ class SoldCompsTests(unittest.TestCase):
             sold_comps.lookup_sold_comps("Xbox controller", "", self.db)
 
 
+    def test_playstation_1_aliases_match_ps1_and_ps_one_titles(self):
+        data = {
+            "count": 3,
+            "stats": {"currency": "USD"},
+            "items": [
+                {"title": "Sony PS1 Console", "condition": "Used", "flags": [],
+                 "sold_price": {"value": 45, "currency": "USD"}},
+                {"title": "Sony PlayStation 1 Console", "condition": "Pre-Owned", "flags": [],
+                 "sold_price": {"value": 50, "currency": "USD"}},
+                {"title": "Sony PS One Console", "condition": "Used", "flags": [],
+                 "sold_price": {"value": 48, "currency": "USD"}},
+            ],
+        }
+        result = sold_comps.validate_sold_comp_response(
+            data, "PlayStation 1", minimum_sales=1, condition="used"
+        )
+        self.assertEqual(result["validated_count"], 3)
+
+    def test_lookup_preserves_provider_count_when_no_clean_matches(self):
+        response = Mock()
+        response.json.return_value = {
+            "count": 12, "stats": {"currency": "USD"},
+            "items": [
+                {"title": "Sony PS2 Console", "condition": "Used", "flags": [],
+                 "sold_price": {"value": 40, "currency": "USD"}}
+            ],
+        }
+        response.raise_for_status.return_value = None
+        session = Mock()
+        session.get.return_value = response
+        result = sold_comps.lookup_sold_comps(
+            "PlayStation 1", "test-key", self.db, session=session,
+            minimum_sales=5, condition="used"
+        )
+        self.assertEqual(result["validated_count"], 0)
+        self.assertEqual(result["provider_count"], 12)
+
 if __name__ == "__main__":
     unittest.main()
