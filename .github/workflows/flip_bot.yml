@@ -42,6 +42,7 @@ jobs:
             seen-listings-${{ runner.os }}-
       - name: Scan eBay listings and notify Discord
         env:
+          AUTOBOT_CHAT_HISTORY: "1"
           EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
           EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
           SOLDCOMPS_API_KEY: ${{ secrets.SOLDCOMPS_API_KEY }}

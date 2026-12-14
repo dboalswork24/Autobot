@@ -531,6 +531,9 @@ def run_ebay(cfg,db):
         send_ebay_scan_status(os.getenv("DISCORD_WEBHOOK_URL","").strip(),
             scanned_count,remaining,processed,
             used,max_daily,details=details)
+    if os.getenv("AUTOBOT_CHAT_HISTORY") == "1":
+        from chat_backend import save_scan
+        save_scan(db, found, scanned_count)
     log.info("eBay sold-comps scan complete; processed %d queued candidates, sent %d qualified alerts; max %d new sold lookups/day",
         processed,alerted,max_daily)
     return 0

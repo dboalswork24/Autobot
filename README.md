@@ -2,6 +2,8 @@
 
 Autobot helps screen products sourced from multiple places for potential resale on any suitable marketplace (for example, eBay, Facebook Marketplace, or locally). It does not assume the item must be resold on the same site where it was found.
 
+For research in ChatGPT, see the [personal plugin and setup guide](docs/CHATGPT.md). Scheduled Discord alerts continue independently.
+
 ## Sourcing paths
 
 1. **eBay automated scan** — uses the eBay Browse API when approved production API credentials are configured.
