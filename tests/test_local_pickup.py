@@ -1,9 +1,11 @@
+from datetime import datetime, timezone, timedelta
+TODAY = datetime.now(timezone.utc).date()
 import unittest
 from local_pickup import summarize_item, evaluate_bundle
 
 def sale(marketplace, n, price):
-    return {"marketplace": marketplace, "price": price, "sold_at": "2026-12-01",
-            "sale_url": f"https://{marketplace}.example/sold/{n}"}
+    return {"marketplace": marketplace, "price": price, "sold_at": TODAY.isoformat(),
+            "sale_url": (f"https://www.ebay.com/itm/{n}" if marketplace=="ebay" else f"https://www.{marketplace}.com/us/item/{n}")}
 
 class TestIndependentSoldSources(unittest.TestCase):
     def test_two_marketplaces_and_five_records_verify(self):
@@ -39,7 +41,7 @@ class TestIndependentSoldSources(unittest.TestCase):
 
     def test_bad_or_untraceable_record_is_ignored(self):
         result = summarize_item({"title": "Game", "sold_sales": [
-            {"marketplace": "ebay", "price": 10, "sold_at": "2026-12-01",
+            {"marketplace": "ebay", "price": 10, "sold_at": TODAY.isoformat(),
              "sale_url": "http://not-https.example/sold/1"},
             sale("ebay", 2, -2)]})
         self.assertEqual(result["sale_count"], 0)
@@ -51,6 +53,18 @@ class TestIndependentSoldSources(unittest.TestCase):
         self.assertEqual(report["conservative_verified_gross"], 0)
         self.assertFalse(report["all_items_verified"])
         self.assertIn("INSUFFICIENT", report["verdict"])
+
+    def test_rejects_wrong_domain_date_and_repeated_ids(self):
+        original = sale("ebay", 1, 25)
+        rows = [original, dict(original, sale_url="https://ebay.com/itm/title/1?ref=other"),
+                dict(original, sale_url="https://www.ebay.com.evil.example/itm/123"),
+                dict(original, sale_url="https://www.ebay.com/itm/2", status="active")]
+        for i, day in enumerate(["invalid", (TODAY+timedelta(days=1)).isoformat(),
+                                 (TODAY-timedelta(days=90)).isoformat()]):
+            rows.append(dict(sale("mercari", i+5, 50), sold_at=day))
+        result = summarize_item({"title":"Game", "sold_sales":rows})
+        self.assertEqual(result["sale_count"], 1)
+        self.assertFalse(result["verified"])
 
 if __name__ == "__main__":
     unittest.main()

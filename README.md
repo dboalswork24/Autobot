@@ -2,6 +2,8 @@
 
 Autobot helps screen products sourced from multiple places for potential resale on any suitable marketplace (for example, eBay, Facebook Marketplace, or locally). It does not assume the item must be resold on the same site where it was found.
 
+For research in ChatGPT, see the [personal plugin and setup guide](docs/CHATGPT.md). Scheduled Discord alerts continue independently.
+
 ## Sourcing paths
 
 1. **eBay automated scan** — uses the eBay Browse API when approved production API credentials are configured.
@@ -30,6 +32,20 @@ The research compares the product against recent completed eBay sales through So
 
 **Important source distinction:** completed-sale records are evidence of what buyers paid; active eBay listings are asking prices only. This workflow currently verifies completed sales on eBay, not across every marketplace. It does not scrape Facebook Marketplace, Amazon, Walmart, Sam's Club, or Costco. Other marketplace completed-sale records can be added later only from traceable, permitted data sources. The original **Submit Local Resale Deal** workflow remains available for a manual resale-price estimate, but it is explicitly labeled unverified.
 
+### Checking sold evidence
+
+Only distinct, dated SoldComps.io eBay records with a matching title and condition, a known USD sale amount, a listing ID and no provider flags contribute to resale calculations. Reports include sample listing links. Cached records are checked again against the 90-day window. A used Sony PlayStation 1 console search can retry with a shorter query after zero clean results. Each attempt, including a timeout, reserves one of the two daily lookups. A successful alternate query can be reused after the cap is reached.
+
+When evidence is insufficient for a used PS1 console without an exact model number, manual and Discord research also check the public [PriceCharting loose console history](https://www.pricecharting.com/game/playstation/playstation-system). These are additional eBay records that can overlap SoldComps.io. They may include different accessories and are displayed for review only. A page change or outage can leave this section empty. Search links, price guides and active asking prices never count toward the five sales or projected profit. A profitable lead above $30 including inbound shipping requires separate review. Every purchase requires manual approval.
+
+The scanner, manual workflow and Discord workflow queue together and share the SQLite file through GitHub Actions cache on the default branch. Cache eviction, failed saves and separate local databases can reset usage tracking. The limit is enforced per database, with no account-wide guarantee across lost or separate caches.
+
+### Automatic eBay comparisons
+
+With SoldComps.io enabled the scanner uses each target’s optional `sold_query` for eBay discovery. It checks identified TI-83/84 calculator and Xbox controller models first, other single items next and lots last. One search per model and condition can evaluate multiple asking prices. Game lots retain the platform and quantity when present. SoldComps.io may flag entire lots, so a bundle can still have zero acceptable matches. Individual sales cannot verify a bundle.
+
+After the two daily requests are spent, the scanner continues checking cached sales for the rest of the queue. Unchecked listings stay queued. The Discord status distinguishes new searches, cache hits, raw results, clean matches, below-target listings and budget deferrals. The next UTC day restores the lookup allowance. A persistent backlog is possible when new models arrive faster than the available lookups.
+
 ## Calculation
 
 Estimated net = conservative sold resale − purchase − inbound shipping − purchase tax − outbound shipping − packing − estimated marketplace fee − fixed fee.
@@ -40,7 +56,7 @@ Fee defaults are planning estimates, not universal or guaranteed fees. The Disco
 
 ## Alerts
 
-There is no daily alert cap. Discord messages are batched to at most 10 embeds per message due to Discord's message limit. Deal alerts are ranked with a transparent 0–100 quality score based on estimated net profit, ROI, number of matching sold examples, and verified-comps status; it is a screening priority, not a prediction of sale probability. SQLite deduplication is best-effort because GitHub Actions cache is not a permanent database.
+There is no daily alert cap. The eBay scanner batches up to four embeds per message to leave space for source links. Deal alerts are ranked with a transparent 0–100 quality score based on estimated net profit, ROI, number of matching sold examples, and verified-comps status; it is a screening priority, not a prediction of sale probability. SQLite deduplication is best-effort because GitHub Actions cache is not a permanent database.
 
 ## Tests
 
@@ -77,3 +93,8 @@ The source names are recorded in the Discord report. Enter only genuine complete
 ## Dropshipping research module
 
 The separate **Dropship Product Review** workflow accepts a supplier quote, estimates landed cost, payment processing, refund reserve, ad cost, platform allocation, net profit, margin, and break-even revenue, then optionally sends the result to Discord. It does not place supplier orders or publish products. Start with `dropship_catalog.json` for ten research ideas; the listed price bands are hypotheses, not verified supplier quotes or demand data. See [the dropshipping setup guide](docs/DROPSHIPPING.md).
+### Pricing safeguards
+
+The eBay scanner uses the 7% purchase-tax estimate, requests shipping context for ZIP 34946 and refreshes the queue after a successful set of searches. Listings outside the current search window drop out without being marked seen. They can return on later scans. The Amazon price screen includes 7% tax. For manual research leave tax blank for 7% or enter a dollar amount. Confirm actual checkout costs before purchase.
+
+The secondary console history check also supports standard PS2 and Nintendo 64 consoles. Local lot comparisons require matching marketplace item links and dates within 90 days. Tracking variations of a single item count once. These checks validate submitted references only. Manually confirm completed sales and actual paid prices.

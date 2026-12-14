@@ -1,9 +1,16 @@
+from datetime import datetime, timezone
 import os
 import tempfile
 import unittest
 from unittest.mock import Mock
 
 import sold_comps
+
+
+def dated(data):
+    for i, item in enumerate(data["items"]):
+        item.update(item_id=str(100000000000+i), sold_at=datetime.now(timezone.utc).date().isoformat())
+    return data
 
 
 class SoldCompsTests(unittest.TestCase):
@@ -44,7 +51,7 @@ class SoldCompsTests(unittest.TestCase):
               "items":[{"title":"Xbox Series X wireless controller","condition":"Pre-Owned",
                         "flags":[],"sold_price":{"value":40,"currency":"USD"},
                         "best_offer_price_known":True} for _ in range(5)]}
-        result=sold_comps.validate_sold_comp_response(data,"Xbox Series X wireless controller",5)
+        result=sold_comps.validate_sold_comp_response(dated(data),"Xbox Series X wireless controller",5)
         self.assertEqual(result["validated_count"],5)
     def test_conservative_prices_are_calculated_from_clean_rows_not_provider_aggregates(self):
         amounts = [10, 20, 30, 40, 100]
@@ -58,7 +65,7 @@ class SoldCompsTests(unittest.TestCase):
             ],
         }
         result = sold_comps.validate_sold_comp_response(
-            data, "Xbox Series X wireless controller", 5
+            dated(data), "Xbox Series X wireless controller", 5
         )
         self.assertEqual(result["validated_count"], 5)
         self.assertEqual(result["provider_count"], 50)
@@ -79,7 +86,7 @@ class SoldCompsTests(unittest.TestCase):
                             "flags":[],"sold_price":{"value":98,"currency":"USD"}}
                            for _ in range(5)]}
         result=sold_comps.validate_sold_comp_response(
-            new_data,"Invicta Pro Diver 36973",5,condition="new"
+            dated(new_data),"Invicta Pro Diver 36973",5,condition="new"
         )
         self.assertEqual(result["validated_count"],5)
         self.assertEqual(result["stats"]["median"],98)
@@ -89,13 +96,13 @@ class SoldCompsTests(unittest.TestCase):
     def test_sold_comps_rejects_aggregate_only_or_mismatched_results(self):
         data={"count":20,"stats":{"p25":30,"median":40,"currency":"USD"},"items":[]}
         with self.assertRaises(ValueError):
-            sold_comps.validate_sold_comp_response(data,"Xbox Series X controller",5)
+            sold_comps.validate_sold_comp_response(dated(data),"Xbox Series X controller",5)
     def test_rejects_too_few_clean_item_examples_even_when_total_count_is_high(self):
         data={"count":25,"stats":{"p25":30,"median":40,"currency":"USD"},
               "items":[{"title":"Xbox Series X controller","condition":"Pre-Owned","flags":[],
                         "sold_price":{"value":40,"currency":"USD"}}]}
         with self.assertRaises(ValueError):
-            sold_comps.validate_sold_comp_response(data,"Xbox Series X controller",5)
+            sold_comps.validate_sold_comp_response(dated(data),"Xbox Series X controller",5)
 
     def test_lookup_uses_api_and_caches_success(self):
         response = Mock()
@@ -107,6 +114,7 @@ class SoldCompsTests(unittest.TestCase):
                 for _ in range(8)
             ],
         }
+        dated(response.json.return_value)
         response.raise_for_status.return_value = None
         session = Mock()
         session.get.return_value = response
@@ -146,7 +154,7 @@ class SoldCompsTests(unittest.TestCase):
             ],
         }
         result = sold_comps.validate_sold_comp_response(
-            data, "PlayStation 1", minimum_sales=1, condition="used"
+            dated(data), "PlayStation 1", minimum_sales=1, condition="used"
         )
         self.assertEqual(result["validated_count"], 3)
 
@@ -159,6 +167,7 @@ class SoldCompsTests(unittest.TestCase):
                  "sold_price": {"value": 40, "currency": "USD"}}
             ],
         }
+        dated(response.json.return_value)
         response.raise_for_status.return_value = None
         session = Mock()
         session.get.return_value = response

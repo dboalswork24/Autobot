@@ -41,9 +41,8 @@ on:
         default: "0"
         type: string
       purchase_tax:
-        description: Estimated purchase tax in USD
-        required: true
-        default: "0"
+        description: Purchase tax in USD (blank estimates 7%, enter 0 if exempt)
+        required: false
         type: string
       outbound_shipping:
         description: Estimated shipping to buyer in USD
@@ -69,6 +68,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ebay-flip-scanner
+  queue: max
+
 jobs:
   research:
     runs-on: ubuntu-latest
@@ -83,6 +86,13 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Run automated tests
         run: python -m unittest discover -s tests -v
+      - name: Restore shared sold lookup budget and cache
+        uses: actions/cache/restore@v4
+        with:
+          path: seen_listings.db
+          key: seen-listings-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            seen-listings-${{ runner.os }}-
       - name: Research submitted product and notify Discord
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -102,9 +112,17 @@ jobs:
           FIXED_FEE: ${{ inputs.fixed_fee }}
         run: |
           clean_money() { printf '%s' "$1" | tr -d '$, '; }
-          python bot.py --manual-research \
+          tax_rate=0
+          if [ -z "$PURCHASE_TAX" ]; then PURCHASE_TAX=0; tax_rate=0.07; fi
+          python bot.py --purchase-tax-rate "$tax_rate" --manual-research \
             --source "$PRODUCT_SOURCE" --title "$PRODUCT_TITLE" --url "$PRODUCT_URL" \
             --condition "$PRODUCT_CONDITION" --purchase-price "$(clean_money "$PURCHASE_PRICE")" \
             --inbound-shipping "$(clean_money "$INBOUND_SHIPPING")" --purchase-tax "$(clean_money "$PURCHASE_TAX")" \
             --outbound-shipping "$(clean_money "$OUTBOUND_SHIPPING")" --packing-cost "$(clean_money "$PACKING_COST")" \
             --fee-rate "$FEE_RATE" --fixed-fee "$(clean_money "$FIXED_FEE")"
+      - name: Save lookup usage even if notification failed
+        if: always() && hashFiles('seen_listings.db') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: seen_listings.db
+          key: seen-listings-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}

@@ -1,0 +1,12 @@
+{
+  "name": "autobot",
+  "description": "Research resale opportunities, compare completed sales and review scanner results. Manual approval for every purchase.",
+  "version": "2.1.0",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Autobot",
+    "shortDescription": "Check resale prices, fees and net profit",
+    "category": "Productivity",
+    "defaultPrompt": ["Research this item for resale", "Show my latest scanner deals", "What is my maximum offer?"]
+  }
+}

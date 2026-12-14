@@ -4,6 +4,7 @@ from urllib.parse import urlparse
 import base64
 import requests, yaml
 import sold_comps
+import price_research
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger("autobot")
@@ -47,14 +48,21 @@ def calculate_profit(purchase_price, resale_price, inbound_shipping=0, outbound_
 def estimate_candidate(item, target, cfg):
     iid=str(item.get("itemId","")).strip(); title=(item.get("title") or "").strip()
     if not iid or not title or any(w in title.lower() for w in EXCLUDE): return None
+    if item.get("itemEndDate"):
+        try:
+            if datetime.fromisoformat(item["itemEndDate"].replace("Z", "+00:00")) <= datetime.now(timezone.utc):
+                return None
+        except (ValueError, TypeError, AttributeError):
+            return None
     try:
         price=item.get("price") or {}; ships=item.get("shippingOptions") or []
         if price.get("currency","USD")!="USD" or not ships or "value" not in (ships[0].get("shippingCost") or {}): return None
+        if ships[0]["shippingCost"].get("currency","USD") != "USD": return None
         buy=float(price["value"]); inbound=float(ships[0]["shippingCost"]["value"])
     except (TypeError,ValueError,KeyError): return None
     landed=buy+inbound
     if buy<=0 or not float(cfg["buy_in_min"])<=landed<=float(cfg["buy_in_max"]): return None
-    p=calculate_profit(buy,float(target["resale"]),inbound,float(target["ship_out"]),float(cfg.get("packing_cost",1)),float(cfg.get("selling_fee_rate",.136)),float(cfg.get("fixed_fee",.40)),purchase_tax=buy*float(cfg.get("purchase_tax_rate",0)))
+    p=calculate_profit(buy,float(target["resale"]),inbound,float(target["ship_out"]),float(cfg.get("packing_cost",1)),float(cfg.get("selling_fee_rate",.136)),float(cfg.get("fixed_fee",.40)),purchase_tax=round(buy*float(cfg.get("purchase_tax_rate",0)), 2))
     if p["net_profit"]<float(cfg["min_net_profit"]): return None
     return {"item_id":iid,"source":"eBay","target":target["name"],"title":title,"url":item.get("itemWebUrl",""),**p}
 
@@ -108,13 +116,13 @@ def send_discord(url,deals):
     if not url: raise RuntimeError("DISCORD_WEBHOOK_URL is missing")
     deals=rank_deals(deals)
     headers={"User-Agent":"Autobot-Resale-Assistant/2.0 (GitHub Actions)"}
-    # Discord allows 10 embeds per message; batching does not impose a daily alert cap.
-    for i in range(0,len(deals),10):
-        batch=deals[i:i+10]; embeds=[]
+    # Leave room for sale links within the combined 6000-character message limit.
+    for i in range(0,len(deals),4):
+        batch=deals[i:i+4]; embeds=[]
         for d in batch:
             embeds.append({"title":f"[{d['source']}] {d['title'][:180]}","url":d.get("url") or None,
               "color":3066993 if d["net_profit"]>=10 else 15105570,"fields":[
-              {"name":"PRICE VERIFICATION","value":d.get("price_verification","UNVERIFIED ESTIMATE"),"inline":false},
+              {"name":"PRICE VERIFICATION","value":d.get("price_verification","UNVERIFIED ESTIMATE"),"inline":False},
               {"name":"Buy + inbound","value":f"${d['landed_cost']:.2f}","inline":True},
               {"name":"Purchase tax","value":f"${d.get('purchase_tax',0):.2f}","inline":True},
               {"name":"Expected resale","value":f"${d['resale_price']:.2f}","inline":True},
@@ -122,28 +130,31 @@ def send_discord(url,deals):
               {"name":"Marketplace fee","value":f"${d['marketplace_fee']:.2f}","inline":True},
               {"name":"Shipping + packing","value":f"${d['outbound_shipping']+d['packing_cost']:.2f}","inline":True},
               {"name":"DEAL QUALITY","value":f"{d.get('quality_label','Needs review')} — {d.get('quality_score',0)}/100","inline":False}]})
+            if "max_offer" in d:
+                embeds[-1]["fields"].append({"name":"Maximum offer before inbound shipping",
+                                              "value":f"$"+format(d["max_offer"], ".2f"),"inline":True})
             if d.get("sold_comp_count") is not None:
                 embeds[-1]["fields"].extend([
                     {"name":"Clean sold matches","value":f"{d['sold_comp_count']} / {d.get('sold_comp_days',90)} days","inline":True},
                     {"name":"Provider result count","value":str(d.get('sold_comp_provider_count',d['sold_comp_count'])),"inline":True},
                     {"name":"Conservative resale (25th percentile)","value":f"${d['sold_comp_p25']:.2f}","inline":True},
                     {"name":"Sold median","value":f"${d['sold_comp_median']:.2f}","inline":True},
-                    {"name":"Data source","value":"[SoldComps.io](https://www.soldcomps.io)","inline":False},
+                    {"name":"Data source","value":"[SoldComps.io](https://www.soldcomps.io)\n"+price_research.sale_links(d.get("sold_items", []), 2),"inline":False},
                 ])
         r=requests.post(url,json={"content":f"Autobot found {len(batch)} potential resale deal(s). Verify sold comps, condition, fees and availability before buying.","embeds":embeds},headers=headers,timeout=20)
         r.raise_for_status()
 
-def send_ebay_scan_status(webhook, scanned, queued, processed, alerts, daily_limit):
+def send_ebay_scan_status(webhook, scanned, queued, processed, usage, daily_limit, details=""):
     """Send a Discord heartbeat when an eBay scan has no qualifying deal alerts."""
     if not webhook:
         raise RuntimeError("DISCORD_WEBHOOK_URL is missing")
     message=(
         "Autobot eBay scan completed: no new qualifying deals this run. "
-        f"Listings scanned: {scanned}; sold-comparable lookups used: {daily_limit}; "
+        f"Listings scanned: {scanned}; daily sold lookups used: {usage}/{daily_limit}; "
         f"queued candidates waiting: {queued}; candidates processed: {processed}. "
-        "No purchases were made. The scanner will check again on its next scheduled run."
+        f"{details} No purchases were made. The scanner will check again on its next scheduled run."
     )
-    response=requests.post(webhook,json={"content":message},
+    response=requests.post(webhook,json={"content":message, "allowed_mentions":{"parse":[]}},
         headers={"User-Agent":"Autobot-Resale-Assistant/2.1"},timeout=20)
     response.raise_for_status()
     log.info("Discord eBay scan-status notification delivered successfully")
@@ -224,11 +235,19 @@ def analyze_manual_product(args,cfg,db,sold_lookup=None,active_lookup=None):
             comps=lookup(title,key,db,limit=limit,days=days,
                          max_daily_lookups=max_daily,cache_days=cache_days,
                          minimum_sales=1,condition=condition)
-            sold_status="Retrieved eBay completed-sale records from SoldComps.io"
+            sold_status="[SoldComps.io](https://www.soldcomps.io) • eBay completed sales"
+            if not comps:
+                sold_status += " — no searchable terms"
+            elif comps.get("cached"):
+                sold_status += " — cached"
+            elif comps.get("attempt_counts"):
+                sold_status += " — raw results per search " + " → ".join(map(str, comps["attempt_counts"]))
+                if comps.get("retry_skipped"):
+                    sold_status += " (daily limit reached)"
         except sold_comps.DailyLookupLimit as exc:
             sold_status=str(exc)
         except (requests.RequestException,ValueError,KeyError,TypeError) as exc:
-            sold_status=f"NO VERIFIED SOLD DATA — {str(exc)[:180]}"
+            sold_status="NO VERIFIED SOLD DATA — SoldComps.io unavailable or invalid response"
     clean_count=int((comps or {}).get("validated_count",0) or 0)
     stats=(comps or {}).get("stats") or {}
     verified=clean_count>=minimum and bool(stats.get("p25")) and bool(stats.get("median"))
@@ -257,21 +276,26 @@ def analyze_manual_product(args,cfg,db,sold_lookup=None,active_lookup=None):
             token=ebay_token(cid,secret)
             active=(active_lookup or ebay_active_comps)(token,title,10)
             active_status="Current eBay asking prices (not sold prices)"
-        except (requests.RequestException,ValueError,KeyError,TypeError) as exc:
-            active_status=f"eBay active listings unavailable — {str(exc)[:150]}"
+        except (requests.RequestException,ValueError,KeyError,TypeError,RuntimeError):
+            active_status="eBay active listings unavailable"
 
+    extra = None if verified else price_research.ps1_cross_check(title, condition, days)
     target=float(cfg["min_net_profit"])
     if not verified:
         verdict="NEEDS RESEARCH — not enough clean sold matches"
     elif shipping_status.startswith(("NOT AVAILABLE","PAGE METADATA")):
         verdict=f"NEEDS SHIPPING CONFIRMATION — verify delivery cost to ZIP {destination_zip}"
     elif conservative["net_profit"]>=target:
-        verdict="BUY CANDIDATE — conservative sold-price estimate clears target"
+        if purchase + common["inbound_shipping"] > float(cfg.get("buy_in_max", 30)):
+            verdict="OVER BUY LIMIT — manual review required"
+        else:
+            verdict="BUY CANDIDATE — manual approval required"
     else:
         verdict="PASS — conservative sold-price estimate is below target"
     return {
         "source":getattr(args,"source","Other"),"title":title,"url":url,
         "condition":condition,"purchase_price":purchase,
+        "sold_items":(comps or {}).get("validated_items", []), "cross_check":extra,
         "sold_status":sold_status,"sold_comp_count":clean_count,
         "sold_provider_count":int((comps or {}).get("provider_count",(comps or {}).get("count",0)) or 0),
         "sold_days":int((comps or {}).get("window_days",days) or days),
@@ -298,6 +322,16 @@ def send_manual_research_discord(webhook,report):
         {"name":"Delivery destination","value":report.get("destination_zip","Not set"),"inline":True},
         {"name":"Inbound shipping to destination","value":report.get("inbound_shipping_status","Not verified")[:1024],"inline":False},
     ]
+    sales = price_research.sale_links(report.get("sold_items", []))
+    if sales:
+        fields.append({"name":"Matched eBay sales via SoldComps.io", "value":sales})
+    if report.get("cross_check") is not None:
+        links = price_research.sale_links(report["cross_check"])
+        fields.append({"name":"Additional eBay sales for review • excluded from profit",
+                       "value":f"[PriceCharting console history]({price_research.history_source(report['title'])[0]})\n" +
+                               (links or "No usable records available")})
+    fields.append({"name":"Research links • excluded from profit",
+                   "value":price_research.research_links(report["title"], report["condition"])})
     if report.get("purchase_tax_rate",0)>0:
         fields.append({"name":"Purchase tax rate","value":f"{report['purchase_tax_rate']*100:.1f}% planning estimate","inline":True})
     if report["verified"]:
@@ -324,9 +358,9 @@ def send_manual_research_discord(webhook,report):
                        "value":"\n".join(active_lines)[:1024],"inline":False})
     embed={"title":f"Manual product research: {report['title'][:180]}",
            "url":report["url"],"description":report["verdict"],
-           "color":3066993 if report["verified"] and report["conservative_profit"]["net_profit"]>=report["minimum_profit"] else 15105570,
+           "color":3066993 if report["verdict"].startswith("BUY CANDIDATE") else 15105570,
            "fields":fields,
-           "footer":{"text":"Sold data by SoldComps.io • Active listings are asking prices, not completed sales"}}
+           "footer":{"text":"Active listings show asking prices only • Every purchase requires manual approval"}}
     response=requests.post(webhook,json={"content":"Autobot finished your manual product research. Review exact model, condition, fees and shipping before buying.","embeds":[embed]},
         headers={"User-Agent":"Autobot-Manual-Product-Research/1.0"},timeout=20)
     response.raise_for_status()
@@ -347,25 +381,41 @@ def ebay_token(cid,secret):
     return token
 
 def ebay_search(token,query,cfg):
-    r=requests.get("https://api.ebay.com/buy/browse/v1/item_summary/search",headers={"Authorization":f"Bearer {token}","X-EBAY-C-MARKETPLACE-ID":cfg.get("marketplace_id","EBAY_US")},
+    r=requests.get("https://api.ebay.com/buy/browse/v1/item_summary/search",headers={"Authorization":f"Bearer {token}","X-EBAY-C-ENDUSERCTX":"contextualLocation=country%3DUS%2Czip%3D34946","X-EBAY-C-MARKETPLACE-ID":cfg.get("marketplace_id","EBAY_US")},
       params={"q":query,"filter":f"buyingOptions:{{FIXED_PRICE}},price:[{cfg['buy_in_min']}..{cfg['buy_in_max']}],priceCurrency:USD,itemLocationCountry:US","sort":"newlyListed","limit":min(int(cfg.get("results_per_target",50)),200)},timeout=25)
     r.raise_for_status(); return r.json().get("itemSummaries",[])
 
 def sold_comp_candidate(item, target, cfg):
     iid=str(item.get("itemId","")).strip(); title=(item.get("title") or "").strip()
     if not iid or not title or any(w in title.lower() for w in EXCLUDE): return None
+    if item.get("itemEndDate"):
+        try:
+            if datetime.fromisoformat(item["itemEndDate"].replace("Z", "+00:00")) <= datetime.now(timezone.utc):
+                return None
+        except (ValueError, TypeError, AttributeError):
+            return None
     try:
         price=item.get("price") or {}; ships=item.get("shippingOptions") or []
         if price.get("currency","USD")!="USD" or not ships or "value" not in (ships[0].get("shippingCost") or {}): return None
+        if ships[0]["shippingCost"].get("currency","USD") != "USD": return None
         buy=float(price["value"]); inbound=float(ships[0]["shippingCost"]["value"])
     except (TypeError,ValueError,KeyError): return None
+    if not math.isfinite(inbound) or inbound < 0:
+        return None
+    condition = str(item.get("condition") or "used").casefold()
+    if condition in ("new", "brand new"):
+        condition = "new"
+    elif condition.startswith(("used", "pre-owned", "pre owned")):
+        condition = "used"
+    else:
+        return None
     landed=buy+inbound
     if buy<=0 or not float(cfg["buy_in_min"])<=landed<=float(cfg["buy_in_max"]): return None
-    return {"item_id":iid,"title":title,"url":item.get("itemWebUrl",""),
+    return {"item_id":iid,"condition":condition,"title":title,"url":item.get("itemWebUrl",""),
       "target":target["name"],"purchase_price":buy,"inbound_shipping":inbound,
       "outbound_shipping":float(target["ship_out"]),
       "packing_cost":float(cfg.get("packing_cost",1)),
-      "purchase_tax":buy*float(cfg.get("purchase_tax_rate",0)),
+      "purchase_tax":round(buy*float(cfg.get("purchase_tax_rate",0)), 2),
       "fee_rate":float(cfg.get("selling_fee_rate",.136)),
       "fixed_fee":float(cfg.get("fixed_fee",.40))}
 
@@ -391,19 +441,21 @@ def run_ebay(cfg,db):
             send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),found)
             mark_seen([d["item_id"] for d in found],db)
         else:
-            send_ebay_scan_status(os.getenv("DISCORD_WEBHOOK_URL","").strip(),scanned_count,0,0,0,0)
+            send_ebay_scan_status(os.getenv("DISCORD_WEBHOOK_URL","").strip(),scanned_count,0,0,0,0,details="Sold data unavailable. Only legacy estimates checked.")
         log.info("eBay scan complete; sent %d legacy-estimate alerts; no daily cap",len(found)); return 0
 
     sold_comps.init_storage(db)
-    queued_ids={item_id for item_id,_ in sold_comps.queued_items(db)}
+    candidates = {}
     for t in cfg["targets"]:
-        items=ebay_search(token,t["query"],cfg); scanned_count+=len(items); log.info("Scanned %s: %d listings",t["name"],len(items))
+        items=ebay_search(token,t.get("sold_query",t["query"]),cfg); scanned_count+=len(items); log.info("Scanned %s: %d listings",t["name"],len(items))
         for item in items:
             iid=str(item.get("itemId","")).strip()
-            if not iid or iid in checked or is_seen(iid,db) or iid in queued_ids: continue
+            if not iid or iid in checked or is_seen(iid,db): continue
             checked.add(iid); candidate=sold_comp_candidate(item,t,cfg)
             if candidate:
-                sold_comps.enqueue(iid,candidate,db); queued_ids.add(iid)
+                candidates[iid] = candidate
+    expired = sold_comps.refresh_queue(candidates, db)
+    log.info("Refreshed %d current candidates, removed %d absent or ineligible listings", len(candidates), expired)
 
     sold_cfg=cfg.get("sold_comps",{}) or {}
     max_daily=int(sold_cfg.get("max_lookups_per_day",2))
@@ -412,21 +464,46 @@ def run_ebay(cfg,db):
     days=int(sold_cfg.get("lookback_days",90))
     cache_days=int(sold_cfg.get("cache_days",30))
     processed=0; alerted=0
-    for iid,candidate in sold_comps.queued_items(db):
-        try:
-            comps=sold_comps.lookup_sold_comps(
-                candidate["title"],comps_key,db,limit=limit,days=days,
-                max_daily_lookups=max_daily,cache_days=cache_days,minimum_sales=min_sales,
-            )
-        except sold_comps.DailyLookupLimit as exc:
-            log.info("%s; %d candidates remain queued for later scans",exc,len(sold_comps.queued_items(db)))
-            break
-        except requests.RequestException as exc:
-            log.warning("Sold-comps request failed for %s; keeping it queued: %s",candidate["title"],exc)
-            break
-        except (ValueError,KeyError,TypeError) as exc:
-            log.warning("Sold-comps data could not be used for %s; keeping it queued: %s",candidate["title"],exc)
-            break
+    initial_usage = sold_comps.daily_usage(db)
+    cache_only = initial_usage >= max_daily
+    cache_hits = deferred = errors = below_target = 0
+    results = {}
+    examples = []
+    # Stable order within each group. A single identified model can price many listings.
+    def priority(row):
+        title = row[1]["title"]
+        return 0 if sold_comps.scanner_model(title) else 2 if sold_comps.is_lot(title) else 1
+
+    for iid,candidate in sorted(sold_comps.queued_items(db), key=priority):
+        query = sold_comps.scanner_query(candidate["title"])
+        condition = candidate.get("condition", "used")
+        key = (query.casefold(), condition)
+        if key not in results:
+            try:
+                comps = sold_comps.lookup_sold_comps(
+                    query, comps_key, db, limit=limit, days=days, condition=condition,
+                    max_daily_lookups=max_daily, cache_days=cache_days,
+                    minimum_sales=min_sales, cache_only=cache_only,
+                )
+            except sold_comps.DailyLookupLimit:
+                cache_only = True
+                deferred += 1
+                continue
+            except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+                log.warning("Sold search failed (%s), retaining candidate", type(exc).__name__)
+                cache_only = True
+                errors += 1
+                continue
+            results[key] = comps
+            if comps:
+                cache_hits += int(bool(comps.get("cached")))
+                raw = comps.get("provider_count", 0)
+                clean = comps["validated_count"]
+                log.info("Sold search %s (%s): %d raw, %d clean", query, condition, raw, clean)
+                if len(examples) < 2:
+                    link = price_research.sale_links(comps.get("validated_items", []), 1)
+                    examples.append(f"{query[:65]} ({condition}): {raw} raw, {clean} clean {link}")
+        comps = results[key]
         if not comps:
             sold_comps.complete(iid,db); mark_seen([iid],db); processed+=1; continue
         count=int(comps.get("validated_count",0)); stats=comps.get("stats") or {}
@@ -442,16 +519,20 @@ def run_ebay(cfg,db):
             candidate["inbound_shipping"],candidate["outbound_shipping"],
             candidate["packing_cost"],candidate["fee_rate"],candidate["fixed_fee"],purchase_tax=candidate["purchase_tax"])
         if p["net_profit"]>=float(cfg["min_net_profit"]):
-            deal={"item_id":iid,"source":"eBay","title":candidate["title"],"url":candidate["url"],**p,
+            available = (conservative * (1 - candidate["fee_rate"]) - candidate["fixed_fee"]
+                         - candidate["outbound_shipping"] - candidate["packing_cost"]
+                         - candidate["inbound_shipping"] - float(cfg["min_net_profit"]))
+            maximum = min(float(cfg["buy_in_max"]) - candidate["inbound_shipping"],
+                          available / (1 + float(cfg.get("purchase_tax_rate", 0))))
+            deal={"max_offer":max(0, math.floor(maximum * 100) / 100), "item_id":iid,"source":"eBay","title":candidate["title"],"url":candidate["url"],**p,
               "price_verification":"VERIFIED SOLD COMPS — clean item-level matches from SoldComps.io; independently review before purchase","sold_comp_count":count,"sold_comp_provider_count":int(comps.get("provider_count",comps.get("count",0))),"sold_comp_days":int(comps.get("window_days",days)),
-              "sold_comp_p25":conservative,"sold_comp_median":median}
+              "sold_items":comps.get("validated_items", []),"sold_comp_p25":conservative,"sold_comp_median":median}
             found.append(deal)
             alerted+=1
             processed+=1
             continue
-            log.info("Sold-comp-qualified alert sent: %s; %d sales; conservative resale $%.2f; estimated net $%.2f",
-                candidate["title"],count,conservative,p["net_profit"])
         else:
+            below_target += 1
             log.info("Rejected %s: conservative sold-comp estimate gives $%.2f net (target $%.2f)",
                 candidate["title"],p["net_profit"],float(cfg["min_net_profit"]))
         sold_comps.complete(iid,db); mark_seen([iid],db); processed+=1
@@ -463,9 +544,20 @@ def run_ebay(cfg,db):
         mark_seen(completed_ids,db)
     else:
         remaining=len(sold_comps.queued_items(db))
+        used = sold_comps.daily_usage(db)
+        details = (f"This scan used {used-initial_usage} new lookups and {cache_hits} cached searches. "
+                   f"{below_target} below profit target. ")
+        if errors:
+            details += f"{errors} provider errors. Unchecked listings remain queued. "
+        if deferred and used >= max_daily:
+            details += f"Daily limit reached. {deferred} waiting for lookup slots at 00:00 UTC. "
+        details += "\n" + "\n".join(examples) + "\n"
         send_ebay_scan_status(os.getenv("DISCORD_WEBHOOK_URL","").strip(),
             scanned_count,remaining,processed,
-            sold_comps.daily_usage(db),max_daily)
+            used,max_daily,details=details)
+    if os.getenv("AUTOBOT_CHAT_HISTORY") == "1":
+        from chat_backend import save_scan
+        save_scan(db, found, scanned_count)
     log.info("eBay sold-comps scan complete; processed %d queued candidates, sent %d qualified alerts; max %d new sold lookups/day",
         processed,alerted,max_daily)
     return 0
@@ -487,6 +579,8 @@ def main():
     a.purchase_price=a.purchase_price; a.resale_price=a.resale_price
     cfg=load_config(a.config)
     if a.manual_research:
+        if a.purchase_tax_rate and not a.purchase_tax:
+            a.purchase_tax = round(a.purchase_price * a.purchase_tax_rate, 2)
         raise SystemExit(run_manual_research(a,cfg,a.db))
     raise SystemExit(run_manual(a,cfg,a.db) if a.manual_deal else run_ebay(cfg,a.db))
 
