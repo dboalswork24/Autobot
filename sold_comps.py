@@ -48,10 +48,10 @@ def _tokens(value):
     joined = " ".join(raw)
     # These names refer to the original PlayStation console. Keep PS One
     # separate from later PlayStation generations (PS2, PS3, etc.).
-    if (re.search(r"\\bps\\s*1\\b", joined)
-            or re.search(r"\\bplaystation\\s*1\\b", joined)
-            or re.search(r"\\bps\\s+one\\b", joined)
-            or re.search(r"\\bsony\\s+ps\\s*one\\b", joined)):
+    if (re.search(r"\bps\\s*1\\b", joined)
+            or re.search(r"\bplaystation\\s*1\\b", joined)
+            or re.search(r"\bps\\s+one\\b", joined)
+            or re.search(r"\bsony\\s+ps\\s*one\\b", joined)):
         raw = [token for token in raw if token not in {"playstation", "one", "1"}]
         raw.append("ps1")
     return set(raw)
