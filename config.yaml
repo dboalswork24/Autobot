@@ -23,10 +23,12 @@ sold_comps:
 targets:
   - name: Used video game controllers
     query: "used tested Xbox PlayStation Nintendo controller"
+    sold_query: "Xbox wireless controller (1708,1914)"
     resale: 45
     ship_out: 7
   - name: Graphing calculators
     query: "used Texas Instruments TI 84 calculator tested"
+    sold_query: "TI-84 Plus graphing calculator"
     resale: 65
     ship_out: 8
   - name: Video game bundles
@@ -35,9 +37,11 @@ targets:
     ship_out: 8
   - name: Branded hand tool lots
     query: "used Craftsman GearWrench socket ratchet tool lot"
+    sold_query: "(Craftsman,GearWrench) socket lot"
     resale: 55
     ship_out: 9
   - name: Small electronics accessories
     query: "used OEM electronics accessories tested bundle"
+    sold_query: "OEM electronics accessories"
     resale: 40
     ship_out: 6

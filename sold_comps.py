@@ -47,8 +47,60 @@ def normalize_query(title):
     return normalized[:180].strip()
 
 
+def is_lot(title):
+    return bool(re.search(r"\b(?:lots?|bundles?|multipack|set of \d+|\d+[- ]pack)\b", title, re.I))
+
+
+def scanner_model(title):
+    """Recognize common models without collapsing price-sensitive variants."""
+    text = title.casefold()
+    if is_lot(title) or re.search(
+        r"\b(?:for|replacement|shell|repair|cover|case|manual|parts|drift|battery|buttons?|"
+        r"thumbsticks?|joysticks?|skins?|faceplate|stand|dock|broken|untested|defective)\b", text
+    ):
+        return None
+    calc = re.search(r"\bti[- ]?(8[34])(?!\d)\s*(plus|\+)?", text)
+    if calc:
+        if re.search(r"\b(?:cable|charger|batteries|manual|screen|keypad|housing|adapter)\b", text):
+            return None
+        version = "TI-" + calc[1]
+        if calc[2]:
+            version += " Plus"
+        if re.search(r"\bce\b", text):
+            version += " CE"
+        elif re.search(r"\bc\b", text):
+            version += " C"
+        if re.search(r"\b(?:silver|se)\b", text):
+            version += " Silver Edition"
+        if "python" in text:
+            version += " Python"
+        return version
+    controller = re.search(r"\b(1537|1697|1708|1914)\b", text)
+    if controller and "xbox" in text and "controller" in text and "wired" not in text:
+        return "Xbox controller " + controller[1]
+    return None
+
+
+def scanner_query(title):
+    model = scanner_model(title)
+    if model:
+        return model
+    # Retain platform, game names, quantities and lot identity.
+    text = normalize_query(title)
+    text = re.sub(r"\b(?:microsoft\s+xbox|sony\s+playstation)\b",
+                  lambda m: m[0].split()[-1], text, flags=re.I)
+    text = re.sub(r"\bplaystation\s*([2-5])\b", r"PS\1", text, flags=re.I)
+    if is_lot(text):
+        text = re.sub(r"\b(?:bundle|lot|set|games?|complete|no slip)\b", "", text, flags=re.I)
+        text += " lot"
+    return " ".join(text.split())
+
+
 def _tokens(value):
     tokens = set(re.findall(r"[a-z0-9]+", normalize_query(value).casefold()))
+    for generation in ("2", "3", "4", "5"):
+        if re.search(rf"\b(?:playstation|ps)\s*{generation}\b", value, re.I):
+            tokens.add("ps" + generation)
     if "ps1" in tokens:
         tokens.discard("sony")
         if "system" in tokens:
@@ -103,6 +155,11 @@ def validate_sold_comp_response(data, query, minimum_sales=5, condition="used", 
     query_tokens = _tokens(normalize_query(query)) - generic
     numeric = {token for token in query_tokens if token.isdigit()}
     required = {token for token in query_tokens if len(token) >= 2}
+    model = scanner_model(query)
+    if model and query == model:
+        required = _tokens(model)
+        numeric = {token for token in required if token.isdigit()}
+    lot = is_lot(query)
     console = ps1_console(query)
     if console:
         required -= {"video", "game", "gaming", "gray", "grey"}
@@ -123,11 +180,15 @@ def validate_sold_comp_response(data, query, minimum_sales=5, condition="used", 
             continue
         if str(item.get("status", "sold")).casefold() != "sold":
             continue
-        title_tokens = _tokens(title)
+        if lot != is_lot(title):
+            continue
+        if model and scanner_model(title) != model:
+            continue
+        title_tokens = _tokens(model if query == model else title)
         if numeric and not numeric.issubset(title_tokens):
             continue
         overlap = len(required & title_tokens) / max(1, len(required))
-        if required and overlap < 0.70:
+        if required and overlap < (1.0 if lot else 0.70):
             continue
         item_condition = str(item.get("condition", "")).strip().casefold()
         if condition == "used" and item_condition not in {"used", "pre-owned", "pre owned", "preowned"}:
@@ -244,7 +305,7 @@ def get_cached(query, db_path, cache_days=30, condition="used"):
 
 def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
                       max_daily_lookups=2, cache_days=30, minimum_sales=1,
-                      condition="used", session=requests):
+                      condition="used", session=requests, cache_only=False):
     if not api_key:
         raise ValueError("SOLDCOMPS_API_KEY is not configured")
     query = normalize_query(query)
@@ -271,6 +332,8 @@ def lookup_sold_comps(query, api_key, db_path, *, limit=10, days=90,
             if result["validated_count"]:
                 return {**result, "cached": True}
 
+    if cache_only:
+        raise DailyLookupLimit("Only cached comparisons available")
     attempts = []
     for search in searches:
         # Reserve atomically before sending. Timeouts may still consume a credit.

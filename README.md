@@ -38,6 +38,12 @@ When evidence is insufficient for a used PS1 console without an exact model numb
 
 The scanner, manual workflow and Discord workflow queue together and share the SQLite file through GitHub Actions cache on the default branch. Cache eviction, failed saves and separate local databases can reset usage tracking. The limit is enforced per database, with no account-wide guarantee across lost or separate caches.
 
+### Automatic eBay comparisons
+
+With SoldComps.io enabled the scanner uses each target’s optional `sold_query` for eBay discovery. It checks identified TI-83/84 calculator and Xbox controller models first, other single items next and lots last. One search per model and condition can evaluate multiple asking prices. Game lots retain the platform and quantity when present. SoldComps.io may flag entire lots, so a bundle can still have zero acceptable matches. Individual sales cannot verify a bundle.
+
+After the two daily requests are spent, the scanner continues checking cached sales for the rest of the queue. Unchecked listings stay queued. The Discord status distinguishes new searches, cache hits, raw results, clean matches, below-target listings and budget deferrals. The next UTC day restores the lookup allowance. A persistent backlog is possible when new models arrive faster than the available lookups.
+
 ## Calculation
 
 Estimated net = conservative sold resale − purchase − inbound shipping − purchase tax − outbound shipping − packing − estimated marketplace fee − fixed fee.
