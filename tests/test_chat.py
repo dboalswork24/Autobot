@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import os
@@ -88,6 +89,27 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(result["current_amazon_feed_unverified"], [])
         self.assertEqual(result["sold_lookups_used"], 0)
         self.post.assert_not_called()
+
+    def test_blocked_artifact_uses_sealed_log_without_redispatch(self):
+        self.get.return_value.text = "<rss/>"
+        def route(path, payload=None):
+            if path.startswith("actions/artifacts?"):
+                return b'{"artifacts":[{"id":1,"workflow_run":{"id":123}}]}'
+            if path.endswith("/zip"):
+                raise subprocess.CalledProcessError(1, "gh")
+            if path == "actions/runs/123":
+                return b'{"status":"completed"}'
+            if path.endswith("/logs"):
+                buf = io.BytesIO()
+                encoded = base64.b64encode(self.sealed)
+                with ZipFile(buf, "w") as archive:
+                    archive.writestr("0_research.txt", b"AUTOBOT_SEALED_V1 " + encoded[:40]
+                                     + b"\nAUTOBOT_SEALED_V1 " + encoded[40:])
+                return buf.getvalue()
+            return self.bridge(path, payload)
+        with patch.object(live, "api", side_effect=route) as handler, patch.object(live.time, "sleep"):
+            self.assertEqual(live.fetch("recent")["ebay_scans"], 0)
+            self.assertEqual(sum(call.args[0] == "dispatches" for call in handler.call_args_list), 1)
 
     def test_forbidden_inputs_fail_before_dispatch(self):
         with patch.object(live, "api") as api:
