@@ -41,8 +41,8 @@ def normalize_query(title):
     words = [w for w in words if w and w.lower().strip(".,:;()[]") not in ignored]
     normalized = " ".join(words)
     # Search the provider using the compact alias most commonly used in sold titles.
-    normalized = re.sub(r"\\bplaystation\\s+1\\b", "PS1", normalized, flags=re.IGNORECASE)
-    normalized = re.sub(r"\\bps\\s+one\\b", "PS1", normalized, flags=re.IGNORECASE)
+    normalized = re.sub(r"\bplaystation\\s+1\\b", "PS1", normalized, flags=re.IGNORECASE)
+    normalized = re.sub(r"\bps\\s+one\\b", "PS1", normalized, flags=re.IGNORECASE)
     return normalized[:180].strip()
 
 
