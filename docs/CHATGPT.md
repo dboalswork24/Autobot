@@ -15,3 +15,5 @@ Each successful sold-enabled eBay scan saves an encrypted summary in the existin
 The workflow and client are restricted to dboalswork24/Autobot. Removing the chat workflow disables live access. Remove the plugin separately through ChatGPT settings.
 
 Version 2.1 adds a local inventory summary with GTIN duplicate warnings, optional expected return losses, and sell-through for a supplied matched cohort. Keep your own ledger between sessions. No private inventory is sent to GitHub. A partial sold sample cannot establish sell-through.
+
+If the artifact storage host is blocked, the client reads the same sealed reply from the GitHub Actions run log. Ciphertext remains visible for the log retention period. The one-time private key stays in memory on the requesting client. This fallback uses no additional provider calls.

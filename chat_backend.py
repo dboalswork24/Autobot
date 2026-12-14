@@ -1,4 +1,5 @@
 """Owner-only Actions bridge. Accept only public product identifiers, never buyer details."""
+import base64
 import hmac
 import json
 import os
@@ -101,4 +102,9 @@ def respond(payload, db):
 
 if __name__ == "__main__":
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-    Path("response.bin").write_bytes(respond(event["client_payload"], "seen_listings.db"))
+    encrypted = respond(event["client_payload"], "seen_listings.db")
+    Path("response.bin").write_bytes(encrypted)
+    # Only ciphertext leaves the runner. Some clients cannot access artifact storage.
+    encoded = base64.b64encode(encrypted).decode("ascii")
+    for start in range(0, len(encoded), 2048):
+        print("AUTOBOT_SEALED_V1 " + encoded[start:start+2048])
