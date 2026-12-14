@@ -4,6 +4,10 @@ on:
     types: [product_research]
 permissions:
   contents: read
+concurrency:
+  group: ebay-flip-scanner
+  queue: max
+
 jobs:
   research:
     runs-on: ubuntu-latest
@@ -20,6 +24,13 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Validate Discord Worker JavaScript syntax
         run: node --check cloudflare/discord-intake-worker.js
+      - name: Restore shared sold lookup budget and cache
+        uses: actions/cache/restore@v4
+        with:
+          path: seen_listings.db
+          key: seen-listings-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            seen-listings-${{ runner.os }}-
       - name: Research product and notify Discord
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -49,3 +60,9 @@ jobs:
             --fee-rate "$FEE_RATE" --fixed-fee "$FIXED_FEE" \
             --destination-zip "$DESTINATION_ZIP" --inbound-shipping-status "$INBOUND_SHIPPING_STATUS" \
             --purchase-tax-rate "$PURCHASE_TAX_RATE"
+      - name: Save lookup usage even if notification failed
+        if: always() && hashFiles('seen_listings.db') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: seen_listings.db
+          key: seen-listings-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}

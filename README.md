@@ -30,6 +30,14 @@ The research compares the product against recent completed eBay sales through So
 
 **Important source distinction:** completed-sale records are evidence of what buyers paid; active eBay listings are asking prices only. This workflow currently verifies completed sales on eBay, not across every marketplace. It does not scrape Facebook Marketplace, Amazon, Walmart, Sam's Club, or Costco. Other marketplace completed-sale records can be added later only from traceable, permitted data sources. The original **Submit Local Resale Deal** workflow remains available for a manual resale-price estimate, but it is explicitly labeled unverified.
 
+### Checking sold evidence
+
+Only distinct, dated SoldComps.io eBay records with a matching title and condition, a known USD sale amount, a listing ID and no provider flags contribute to resale calculations. Reports include sample listing links. Cached records are checked again against the 90-day window. A used Sony PlayStation 1 console search can retry with a shorter query after zero clean results. Each attempt, including a timeout, reserves one of the two daily lookups. A successful alternate query can be reused after the cap is reached.
+
+When evidence is insufficient for a used PS1 console without an exact model number, manual and Discord research also check the public [PriceCharting loose console history](https://www.pricecharting.com/game/playstation/playstation-system). These are additional eBay records that can overlap SoldComps.io. They may include different accessories and are displayed for review only. A page change or outage can leave this section empty. Search links, price guides and active asking prices never count toward the five sales or projected profit. A profitable lead above $30 including inbound shipping requires separate review. Every purchase requires manual approval.
+
+The scanner, manual workflow and Discord workflow queue together and share the SQLite file through GitHub Actions cache on the default branch. Cache eviction, failed saves and separate local databases can reset usage tracking. The limit is enforced per database, with no account-wide guarantee across lost or separate caches.
+
 ## Calculation
 
 Estimated net = conservative sold resale − purchase − inbound shipping − purchase tax − outbound shipping − packing − estimated marketplace fee − fixed fee.
@@ -40,7 +48,7 @@ Fee defaults are planning estimates, not universal or guaranteed fees. The Disco
 
 ## Alerts
 
-There is no daily alert cap. Discord messages are batched to at most 10 embeds per message due to Discord's message limit. Deal alerts are ranked with a transparent 0–100 quality score based on estimated net profit, ROI, number of matching sold examples, and verified-comps status; it is a screening priority, not a prediction of sale probability. SQLite deduplication is best-effort because GitHub Actions cache is not a permanent database.
+There is no daily alert cap. The eBay scanner batches up to four embeds per message to leave space for source links. Deal alerts are ranked with a transparent 0–100 quality score based on estimated net profit, ROI, number of matching sold examples, and verified-comps status; it is a screening priority, not a prediction of sale probability. SQLite deduplication is best-effort because GitHub Actions cache is not a permanent database.
 
 ## Tests
 
