@@ -112,7 +112,7 @@ def rank_deals(deals, min_profit=15):
     return sorted((score_deal(d,min_profit) for d in deals),
                   key=lambda d:(-d["quality_score"],-d.get("net_profit",0)))
 
-def send_discord(url,deals):
+def send_discord(url,deals, *, content=None):
     if not url: raise RuntimeError("DISCORD_WEBHOOK_URL is missing")
     deals=rank_deals(deals)
     headers={"User-Agent":"Autobot-Resale-Assistant/2.0 (GitHub Actions)"}
@@ -141,23 +141,8 @@ def send_discord(url,deals):
                     {"name":"Sold median","value":f"${d['sold_comp_median']:.2f}","inline":True},
                     {"name":"Data source","value":"[SoldComps.io](https://www.soldcomps.io)\n"+price_research.sale_links(d.get("sold_items", []), 2),"inline":False},
                 ])
-        r=requests.post(url,json={"content":f"Autobot found {len(batch)} potential resale deal(s). Verify sold comps, condition, fees and availability before buying.","embeds":embeds},headers=headers,timeout=20)
+        r=requests.post(url,json={"allowed_mentions":{"parse":[]},"content":content or f"Autobot found {len(batch)} potential resale deal(s). Verify sold comps, condition, fees and availability before buying.","embeds":embeds},headers=headers,timeout=20)
         r.raise_for_status()
-
-def send_ebay_scan_status(webhook, scanned, queued, processed, usage, daily_limit, details=""):
-    """Send a Discord heartbeat when an eBay scan has no qualifying deal alerts."""
-    if not webhook:
-        raise RuntimeError("DISCORD_WEBHOOK_URL is missing")
-    message=(
-        "Autobot eBay scan completed: no new qualifying deals this run. "
-        f"Listings scanned: {scanned}; daily sold lookups used: {usage}/{daily_limit}; "
-        f"queued candidates waiting: {queued}; candidates processed: {processed}. "
-        f"{details} No purchases were made. The scanner will check again on its next scheduled run."
-    )
-    response=requests.post(webhook,json={"content":message, "allowed_mentions":{"parse":[]}},
-        headers={"User-Agent":"Autobot-Resale-Assistant/2.1"},timeout=20)
-    response.raise_for_status()
-    log.info("Discord eBay scan-status notification delivered successfully")
 
 def run_manual(a,cfg,db):
     d=manual_deal(a,cfg); key=hashlib.sha256((d["source"]+"|"+d["url"].strip().lower()).encode()).hexdigest()
@@ -427,22 +412,8 @@ def run_ebay(cfg,db):
     init_db(db); token=ebay_token(cid,secret); found=[]; checked=set(); scanned_count=0
     comps_key=os.getenv("SOLDCOMPS_API_KEY","").strip()
     if not comps_key:
-        log.warning("SOLDCOMPS_API_KEY is not configured; using legacy resale assumptions. Add the GitHub secret to enable sold-price checks.")
-        for t in cfg["targets"]:
-            items=ebay_search(token,t["query"],cfg); scanned_count+=len(items); log.info("Scanned %s: %d listings",t["name"],len(items))
-            for item in items:
-                iid=str(item.get("itemId","")).strip()
-                if not iid or iid in checked or is_seen(iid,db): continue
-                checked.add(iid); d=estimate_candidate(item,t,cfg)
-                if d:
-                    d["price_verification"]="UNVERIFIED ESTIMATE — legacy resale assumption; no sold-comps check"
-                    found.append(d)
-        if found:
-            send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),found)
-            mark_seen([d["item_id"] for d in found],db)
-        else:
-            send_ebay_scan_status(os.getenv("DISCORD_WEBHOOK_URL","").strip(),scanned_count,0,0,0,0,details="Sold data unavailable. Only legacy estimates checked.")
-        log.info("eBay scan complete; sent %d legacy-estimate alerts; no daily cap",len(found)); return 0
+        log.warning("Sold data unavailable. Skipping unverified eBay alerts.")
+        return 0
 
     sold_comps.init_storage(db)
     candidates = {}
@@ -536,29 +507,23 @@ def run_ebay(cfg,db):
             log.info("Rejected %s: conservative sold-comp estimate gives $%.2f net (target $%.2f)",
                 candidate["title"],p["net_profit"],float(cfg["min_net_profit"]))
         sold_comps.complete(iid,db); mark_seen([iid],db); processed+=1
+    used = sold_comps.daily_usage(db)
+    log.info("Lookup usage %d/%d, %d cached, %d below profit target, %d provider errors, %d deferred. %s %s",
+             used, max_daily, cache_hits, below_target, errors, deferred,
+             "Daily limit reached" if used >= max_daily else "", " ".join(examples))
+    from ebay_digest import collect, deliver
+    now = datetime.now(timezone.utc)
+    collect(db, found, scanned_count, now)
     if found:
-        send_discord(os.getenv("DISCORD_WEBHOOK_URL","").strip(),found)
         completed_ids=[d["item_id"] for d in found]
         for item_id in completed_ids:
             sold_comps.complete(item_id,db)
         mark_seen(completed_ids,db)
-    else:
-        remaining=len(sold_comps.queued_items(db))
-        used = sold_comps.daily_usage(db)
-        details = (f"This scan used {used-initial_usage} new lookups and {cache_hits} cached searches. "
-                   f"{below_target} below profit target. ")
-        if errors:
-            details += f"{errors} provider errors. Unchecked listings remain queued. "
-        if deferred and used >= max_daily:
-            details += f"Daily limit reached. {deferred} waiting for lookup slots at 00:00 UTC. "
-        details += "\n" + "\n".join(examples) + "\n"
-        send_ebay_scan_status(os.getenv("DISCORD_WEBHOOK_URL","").strip(),
-            scanned_count,remaining,processed,
-            used,max_daily,details=details)
     if os.getenv("AUTOBOT_CHAT_HISTORY") == "1":
         from chat_backend import save_scan
         save_scan(db, found, scanned_count)
-    log.info("eBay sold-comps scan complete; processed %d queued candidates, sent %d qualified alerts; max %d new sold lookups/day",
+    deliver(db, now)
+    log.info("eBay sold-comps scan complete; processed %d queued candidates, found %d verified deals; max %d new sold lookups/day",
         processed,alerted,max_daily)
     return 0
 

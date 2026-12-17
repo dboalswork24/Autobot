@@ -10,7 +10,7 @@ For research in ChatGPT, see the [personal plugin and setup guide](docs/CHATGPT.
 2. **Amazon/manual deal intake** — submit an Amazon product URL and its current price through GitHub Actions. Autobot estimates whether the item could meet your resale profit target on another marketplace.
 3. **Local/manual deal intake** — submit Facebook Marketplace, local pickup, or another HTTPS listing. Autobot estimates profit and sends a Discord alert. It does not scrape Facebook Marketplace or bypass marketplace access controls.
 
-Amazon product discovery is not automated yet. Autobot currently does not scrape Amazon or have Amazon API credentials; Amazon products must be submitted manually until an approved data source is configured. A submitted product is only a lead, not a buy recommendation: verify current availability, condition, recent sold prices, restrictions, fees, shipping and return risk.
+Amazon feed discovery continues silently for ChatGPT. Scheduled Amazon scans never post to Discord. Manual research requests still receive replies.
 
 ## GitHub Actions secrets
 
@@ -44,7 +44,7 @@ The scanner, manual workflow and Discord workflow queue together and share the S
 
 With SoldComps.io enabled the scanner uses each target’s optional `sold_query` for eBay discovery. It checks identified TI-83/84 calculator and Xbox controller models first, other single items next and lots last. One search per model and condition can evaluate multiple asking prices. Game lots retain the platform and quantity when present. SoldComps.io may flag entire lots, so a bundle can still have zero acceptable matches. Individual sales cannot verify a bundle.
 
-After the two daily requests are spent, the scanner continues checking cached sales for the rest of the queue. Unchecked listings stay queued. The Discord status distinguishes new searches, cache hits, raw results, clean matches, below-target listings and budget deferrals. The next UTC day restores the lookup allowance. A persistent backlog is possible when new models arrive faster than the available lookups.
+After the two daily requests are spent, the scanner continues checking cached sales for the rest of the queue. Unchecked listings stay queued. The scanner log distinguishes new searches, cache hits, raw results, clean matches, below-target listings and budget deferrals. The next UTC day restores the lookup allowance. A persistent backlog is possible when new models arrive faster than the available lookups.
 
 ## Calculation
 
@@ -56,7 +56,7 @@ Fee defaults are planning estimates, not universal or guaranteed fees. The Disco
 
 ## Alerts
 
-There is no daily alert cap. The eBay scanner batches up to four embeds per message to leave space for source links. Deal alerts are ranked with a transparent 0–100 quality score based on estimated net profit, ROI, number of matching sold examples, and verified-comps status; it is a screening priority, not a prediction of sale probability. SQLite deduplication is best-effort because GitHub Actions cache is not a permanent database.
+Scheduled Discord summaries are eBay only. The first successful scan from 8 AM to before 6 PM and from 6 PM to midnight Eastern sends one summary per window, including a short update if nothing qualified. Other scans quietly accumulate verified results for up to 24 hours. Each summary shows the top four deals and the total count. Recheck availability and approve every purchase manually. Deal alerts are ranked with a transparent 0–100 quality score based on estimated net profit, ROI, number of matching sold examples, and verified-comps status; it is a screening priority, not a prediction of sale probability. SQLite deduplication is best-effort because GitHub Actions cache is not a permanent database.
 
 ## Tests
 
