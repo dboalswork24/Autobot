@@ -4,6 +4,7 @@ import unittest
 from datetime import datetime, timezone
 from unittest.mock import Mock, patch
 
+from ebay_digest import slot
 import bot
 import sold_comps
 
@@ -38,12 +39,55 @@ class ScannerTests(unittest.TestCase):
         self.enterContext(patch("bot.ebay_token", return_value="test"))
         self.search = self.enterContext(patch("bot.ebay_search"))
         self.get = self.enterContext(patch("bot.requests.get"))
+        self.slot = self.enterContext(patch("ebay_digest.slot", return_value="am"))
         self.post = self.enterContext(patch("bot.requests.post"))
 
     def scan(self, *items):
         self.search.return_value = items
-        bot.run_ebay(self.cfg, self.db)
-        return self.post.call_args.kwargs["json"]
+        self.post.reset_mock()
+        with self.assertLogs("autobot", level="INFO") as logs:
+            bot.run_ebay(self.cfg, self.db)
+        self.logs = " ".join(logs.output)
+        return self.post.call_args.kwargs["json"] if self.post.called else {}
+
+    def test_eastern_windows_follow_dst(self):
+        for month, offset in [(1, 5), (7, 4)]:
+            def window(hour):
+                return slot(datetime(2026, month, 1, hour+offset, tzinfo=timezone.utc))
+            self.assertIsNone(window(7))
+            self.assertEqual(window(8), window(17))
+            self.assertNotEqual(window(17), window(18))
+
+    def test_batch_across_scans_and_limit_one_post_per_window(self):
+        self.slot.return_value = None
+        self.get.return_value = sales("TI-84 Plus")
+        self.scan(*(listing(i, CALC) for i in range(6)))
+        self.post.assert_not_called()
+        self.slot.return_value = "am"
+        msg = self.scan()
+        self.post.assert_called_once()
+        self.assertEqual(len(msg["embeds"]), 4)
+        self.assertIn("4 of 6", msg["content"])
+        self.scan(listing(7, CALC))
+        self.post.assert_not_called()
+        self.slot.return_value = "pm"
+        self.assertEqual(len(self.scan()["embeds"]), 1)
+        self.scan()
+        self.post.assert_not_called()
+
+    def test_failed_delivery_retries_pending_deals(self):
+        self.get.return_value = sales("TI-84 Plus")
+        self.post.side_effect = bot.requests.Timeout()
+        with self.assertRaises(bot.requests.Timeout):
+            self.scan(listing(1, CALC))
+        self.post.side_effect = None
+        self.assertEqual(len(self.scan()["embeds"]), 1)
+
+    def test_missing_key_suppresses_estimates(self):
+        del os.environ["SOLDCOMPS_API_KEY"]
+        self.scan(listing(1, CALC))
+        self.post.assert_not_called()
+
 
     def test_prioritize_models_and_share_one_check_for_two_calculators(self):
         self.get.side_effect = [sales("TI 84 Plus Calculator"), sales("Xbox Wireless Controller 1914")]
@@ -64,7 +108,9 @@ class ScannerTests(unittest.TestCase):
         self.assertEqual(len(payload["embeds"]), 1)
         self.assertTrue(bot.is_seen("2", self.db))
         self.assertFalse(bot.is_seen("1", self.db))
-        self.assertIn("Daily limit reached", self.scan(listing(1, "Xbox controller 1914"))["content"])
+        self.scan(listing(1, "Xbox controller 1914"))
+        self.post.assert_not_called()
+        self.assertIn("Daily limit reached", self.logs)
         self.assertEqual(self.get.call_count, 1)
 
     def test_new_and_used_do_not_share_results(self):
@@ -73,20 +119,20 @@ class ScannerTests(unittest.TestCase):
         self.assertEqual([c.kwargs["params"]["condition"] for c in self.get.call_args_list],
                          ["used", "new"])
         self.assertNotIn("embeds", payload)
-        self.assertIn("5 raw, 0 clean", payload["content"])
+        self.assertIn("5 raw, 0 clean", self.logs)
 
     def test_status_distinguishes_below_profit_from_empty(self):
         self.get.side_effect = [sales("TI-84 Plus", price=21), sales("", count=0)]
         payload = self.scan(listing(1, CALC), listing(2, BATMAN))
-        self.assertIn("1 below profit target", payload["content"])
-        self.assertIn("5 raw, 5 clean", payload["content"])
-        self.assertIn("0 raw, 0 clean", payload["content"])
-        self.assertIn("ebay.com/itm/", payload["content"])
+        self.assertIn("1 below profit target", self.logs)
+        self.assertIn("5 raw, 5 clean", self.logs)
+        self.assertIn("0 raw, 0 clean", self.logs)
+        self.assertIn("ebay.com/itm/", self.logs)
 
     def test_timeout_retains_candidate_and_does_not_retry_this_scan(self):
         self.get.side_effect = bot.requests.Timeout()
-        msg = self.scan(listing(1, CALC), listing(2, BATMAN))["content"]
-        self.assertIn("provider errors", msg)
+        self.scan(listing(1, CALC), listing(2, BATMAN))
+        self.assertIn("provider errors", self.logs)
         self.assertEqual(len(sold_comps.queued_items(self.db)), 2)
         self.assertEqual(self.get.call_count, 1)
 
@@ -114,4 +160,5 @@ class ScannerTests(unittest.TestCase):
         item = listing(1, CALC)
         item["price"]["value"] = "18"
         self.get.return_value = sales("TI-84 Plus", price=51)
-        self.assertIn("1 below profit target", self.scan(item)["content"])
+        self.scan(item)
+        self.assertIn("1 below profit target", self.logs)

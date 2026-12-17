@@ -4,7 +4,6 @@ import requests
 
 FEED_URL = os.getenv("AMAZON_DEALS_FEED", "https://slickdeals.net/rss.php")
 DB_PATH = Path(os.getenv("AMAZON_SEEN_FILE", "amazon_seen.json"))
-WEBHOOK = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
 KEYWORDS = ("controller", "calculator", "video game", "gaming", "tool", "socket", "ratchet",
             "lego", "electronics", "headphones", "speaker", "router", "ssd", "memory",
             "computer", "camera", "drill", "battery", "charger", "accessory", "monitor")
@@ -79,51 +78,6 @@ def parse_feed(xml_text):
                     "price":price,"published":(item.findtext("pubDate") or "").strip()})
     return out
 
-def send_scan_status(total_candidates, new_candidates, webhook=WEBHOOK):
-    """Send a Discord heartbeat when a scan finds no new deals."""
-    if not webhook:
-        raise RuntimeError("DISCORD_WEBHOOK_URL is missing")
-    skipped = total_candidates - new_candidates
-    message = (
-        "Autobot Amazon scan completed: no new qualifying deals this run. "
-        f"Feed entries: {total_candidates}; previously seen: {skipped}. "
-        "The scanner is running normally and will check again in about 30 minutes."
-    )
-    response = requests.post(
-        webhook,
-        json={"content": message},
-        headers={"User-Agent": "Autobot-Resale-Assistant/2.1"},
-        timeout=20,
-    )
-    response.raise_for_status()
-    logging.info("Discord scan-status notification delivered successfully")
-
-
-def send_alerts(deals):
-    if not deals: return
-    deals = rank_candidates(deals)
-    if not WEBHOOK: raise RuntimeError("DISCORD_WEBHOOK_URL is missing")
-    for start in range(0,len(deals),10):
-        embeds=[]
-        for d in deals[start:start+10]:
-            price=f"${d['price']:.2f}" if d["price"] is not None else "Check listing"
-            required = required_sale_price(d["price"])
-            screening = (f"**Minimum resale price needed to target ${MIN_NET_PROFIT:.0f} net:** ${required:.2f}"
-                         if required is not None else
-                         "**Minimum resale price needed:** unavailable until the current purchase price is checked")
-            embeds.append({"title":d["title"],"url":d["url"] or None,"description":
-                f"**PRICE VERIFICATION: UNVERIFIED ESTIMATE**\n**Feed price (unverified):** {price}\n{screening}\n"
-                f"**Assumptions:** 7% purchase tax, {SELLING_FEE_RATE:.1%} selling fee + ${FIXED_FEE:.2f} fixed fee + "
-                f"${PACKING_COST:.2f} packing + ${DEFAULT_OUTBOUND_SHIPPING:.2f} outbound shipping.\n"
-                "**PRICE STATUS:** No completed-sale price check was performed for this candidate.\n"
-                "**Important:** This is a break-even screening aid, NOT a verified profit estimate. "
-                "Confirm the Amazon checkout price, item condition, restrictions, and recent sold comps before buying. "
-                "Manual approval required; Autobot never purchases automatically."})
-        r=requests.post(WEBHOOK,json={"content":f"Autobot Amazon candidates passed the known-price / ${MAX_BUY_PRICE:.0f} buy-cap screen — manual review required; no purchases are made.\n" "The feed does not include verified resale comps; confirm sold prices before buying.","embeds":embeds},
-                        headers={"User-Agent":"Autobot-Resale-Assistant/2.0"},timeout=20)
-        r.raise_for_status()
-        logging.info("Discord deal alert batch delivered successfully (%d deals)", len(embeds))
-
 def main():
     seen=load_seen()
     r=requests.get(FEED_URL,headers={"User-Agent":"Autobot-Resale-Assistant/2.0"},timeout=25)
@@ -135,12 +89,8 @@ def main():
         "Amazon-linked feed entries: %d; passed price screen: %d; new candidates: %d",
         len(feed_candidates), len(candidates), len(fresh)
     )
-    if fresh:
-        send_alerts(fresh)
-    else:
-        send_scan_status(len(feed_candidates), len(fresh))
     # Mark only deals that passed the screen; a previously unpriced or
-    # over-budget deal can alert later if the feed supplies a usable price.
+    # over-budget deal can qualify later if the feed supplies a usable price.
     seen.update(d["id"] for d in fresh)
     save_seen(seen)
 
